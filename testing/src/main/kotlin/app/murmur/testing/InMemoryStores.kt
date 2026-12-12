@@ -8,6 +8,7 @@ import app.murmur.core.store.AudioStore
 import app.murmur.core.store.AudioWriter
 import app.murmur.core.store.BenchmarkRecord
 import app.murmur.core.store.BenchmarkRepository
+import app.murmur.core.store.DatasetMark
 import app.murmur.core.store.DictationMetrics
 import app.murmur.core.store.HistoryEntry
 import app.murmur.core.store.HistoryRepository
@@ -47,7 +48,7 @@ class InMemoryHistoryRepository(var writeDelayMs: Long = 0) : HistoryRepository 
     }
     override suspend fun update(entry: HistoryEntry) {
         if (writeDelayMs > 0) kotlinx.coroutines.delay(writeDelayMs)
-        rows.value = rows.value.map { if (it.id == entry.id) entry else it }
+        rows.value = rows.value.map { if (it.id == entry.id) entry.copy(uuid = it.uuid, dataset = it.dataset) else it }
     }
     override suspend fun markDeleted(ids: Set<EntryId>) { deleted.value = deleted.value + ids }
     override suspend fun restore(ids: Set<EntryId>) { deleted.value = deleted.value - ids }
@@ -58,10 +59,25 @@ class InMemoryHistoryRepository(var writeDelayMs: Long = 0) : HistoryRepository 
     }
     override suspend fun deleteBefore(firstKeptDay: LocalDate): Int {
         val before = rows.value.size
-        rows.value = rows.value.filter { !it.localDay.isBefore(firstKeptDay) }
+        rows.value = rows.value.filter { it.dataset != null || !it.localDay.isBefore(firstKeptDay) }
         return before - rows.value.size
     }
     override suspend fun deleteAll() { rows.value = emptyList() }
+    override suspend fun setDataset(id: EntryId, marked: Boolean) = edit(id) { e ->
+        val uuid = e.uuid ?: java.util.UUID.randomUUID().toString()
+        if (marked) e.copy(uuid = uuid, dataset = e.dataset ?: DatasetMark()) else e.copy(uuid = uuid, dataset = null)
+    }
+    override suspend fun setTarget(id: EntryId, target: String?) = edit(id) { e ->
+        val t = target?.takeIf { it != e.finalText }
+        e.copy(dataset = e.dataset?.copy(target = t, uploadedHash = null, uploadError = null))
+    }
+    override suspend fun datasetEntries(): List<HistoryEntry> =
+        rows.value.filter { it.dataset != null && it.id !in deleted.value }.sortedBy { it.createdAt }
+    override suspend fun recordUpload(id: EntryId, hash: String, atMs: Long) = edit(id) { e ->
+        e.copy(dataset = e.dataset?.copy(uploadedHash = hash, uploadedAtMs = atMs, uploadError = null))
+    }
+    override suspend fun recordUploadFailure(id: EntryId, code: String) = edit(id) { e -> e.copy(dataset = e.dataset?.copy(uploadError = code)) }
+    private fun edit(id: EntryId, f: (HistoryEntry) -> HistoryEntry) { rows.value = rows.value.map { if (it.id == id) f(it) else it } }
     fun snapshot(): List<HistoryEntry> = rows.value
 
     /** As the Room store's search shadow (WP-12 `Words.fold`): case-insensitive, "ё" = "е". */

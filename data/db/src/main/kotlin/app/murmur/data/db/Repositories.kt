@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -49,12 +50,47 @@ class RoomHistoryRepository(
     /** The id of [entry] is ignored: Room assigns it. */
     override suspend fun insert(entry: HistoryEntry): EntryId = withContext(io) { EntryId(dao.insert(entry.toRow(id = 0))) }
 
-    /** Re-polish and late fields; keeps the row's pending-delete flag (an entry deleted meanwhile stays deleted). */
+    /**
+     * Re-polish and late fields; keeps the row's pending-delete flag (an entry deleted meanwhile stays deleted), its
+     * uuid and dataset state. A changed text marks a dataset entry for upload again.
+     */
     override suspend fun update(entry: HistoryEntry) = withContext(io) {
         db.withTransaction {
             val current = dao.row(entry.id.value) ?: return@withTransaction
-            dao.update(entry.toRow(pendingDelete = current.pendingDelete))
+            val row = entry.toRow(pendingDelete = current.pendingDelete)
+            val changed = row.finalText != current.finalText || row.rawText != current.rawText || row.contextJson != current.contextJson
+            dao.update(
+                row.copy(
+                    uuid = current.uuid,
+                    dataset = current.dataset,
+                    datasetTarget = current.datasetTarget,
+                    uploadedHash = current.uploadedHash.takeUnless { changed },
+                    uploadedAtMs = current.uploadedAtMs,
+                    uploadError = current.uploadError,
+                ),
+            )
         }
+    }
+
+    override suspend fun setDataset(id: EntryId, marked: Boolean) = edit(id) { r ->
+        r.copy(uuid = r.uuid ?: UUID.randomUUID().toString(), dataset = marked)
+    }
+
+    override suspend fun setTarget(id: EntryId, target: String?) = edit(id) { r ->
+        r.copy(datasetTarget = target?.takeIf { it != r.finalText }, uploadedHash = null, uploadError = null)
+    }
+
+    override suspend fun datasetEntries(): List<HistoryEntry> = withContext(io) { dao.datasetRows().map { it.toEntry() } }
+
+    override suspend fun recordUpload(id: EntryId, hash: String, atMs: Long) = edit(id) { r ->
+        r.copy(uploadedHash = hash, uploadedAtMs = atMs, uploadError = null)
+    }
+
+    override suspend fun recordUploadFailure(id: EntryId, code: String) = edit(id) { r -> r.copy(uploadError = code) }
+
+    private suspend fun edit(id: EntryId, f: (HistoryRow) -> HistoryRow) = withContext(io) {
+        db.withTransaction { dao.row(id.value)?.let { dao.update(f(it)) } }
+        Unit
     }
 
     override suspend fun markDeleted(ids: Set<EntryId>) = withContext(io) {

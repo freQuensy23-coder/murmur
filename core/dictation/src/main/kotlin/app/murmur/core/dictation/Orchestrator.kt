@@ -354,6 +354,7 @@ class DictationOrchestrator(
             r.target = null
             r.decision = null
             r.transcript = null
+            r.cleanupContext = null
             r.retryEntry = null
             if (run === r) run = null
         }
@@ -883,6 +884,7 @@ class DictationOrchestrator(
         val outcome = r.screenOutcome ?: if (r.decision?.takeScreenshot == true) ScreenOutcome.Failed else ScreenOutcome.NotTaken
         val ctx = r.target?.let { tg -> r.decision?.let { d -> deps.context.assemble(tg, d, outcome, t.language) } }
         r.cleanupUsedScreen = ctx?.screen != null
+        r.cleanupContext = cleaner.context(llm, ctx, r.promptVersion)
         r.tone = cleaner.tone(r.settings, r.target?.pkg, ctx)
         val res = cleaner.run(llm, t.text, ctx, r.settings.preferences, override, e.budget, r.tone)
         r.llmMs = res.llmMs

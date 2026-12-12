@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.murmur.core.model.EntryId
 import app.murmur.core.store.EntryStatus
+import app.murmur.core.store.UploadState
+import app.murmur.core.store.uploadState
 import app.murmur.feature.history.DayGroup
 import app.murmur.feature.history.FailureKind
 import app.murmur.feature.history.HistoryRow
@@ -114,6 +116,14 @@ object HistoryTags {
     const val SEGMENTS_SCROLL = "history-segments-scroll"
     /** Snackbars of the list pane (Retry / Re-polish failures of an entry that is not open). */
     const val LIST_SNACK = "history-list-snack"
+    const val CONTEXT_TOGGLE = "history-context-toggle"
+    const val CONTEXT_DETAILS = "history-context-details"
+    const val DATASET_TOGGLE = "history-dataset-toggle"
+    const val UPLOAD_STATUS = "history-upload-status"
+    const val EDIT_TARGET = "history-edit-target"
+    const val TARGET_FIELD = "history-target-field"
+    const val TARGET_SAVE = "history-target-save"
+    const val TARGET_TEXT = "history-target-text"
     fun row(id: EntryId) = "history-row-${id.value}"
 }
 
@@ -358,7 +368,17 @@ private fun HistoryRowItem(
     val shownText = row.text ?: failureText.orEmpty()
     val selectLabel = stringResource(R.string.hist_select)
     val selectedState = stringResource(R.string.hist_selected_state)
-    val description = listOfNotNull(meta, time, status, listOfNotNull(originalPrefix, shownText).joinToString(" ")).joinToString(", ")
+    val mark = row.entry.dataset
+    val datasetLabel = mark?.let {
+        stringResource(
+            when (it.uploadState) {
+                UploadState.QUEUED -> R.string.hist_row_dataset_queued
+                UploadState.UPLOADED -> R.string.hist_row_dataset_uploaded
+                UploadState.FAILED -> R.string.hist_row_dataset_failed
+            },
+        )
+    }
+    val description = listOfNotNull(meta, time, status, datasetLabel, listOfNotNull(originalPrefix, shownText).joinToString(" ")).joinToString(", ")
     Column(
         Modifier
             .fillMaxWidth()
@@ -388,6 +408,13 @@ private fun HistoryRowItem(
                 EntryStatus.COPIED -> StatusLabel(status!!, StatusKind.Warn, icon = MurmurIcons.clip)
                 EntryStatus.FAILED -> StatusLabel(status!!, StatusKind.Err, icon = MurmurIcons.alert)
                 EntryStatus.INSERTED -> Unit
+            }
+            if (mark != null && datasetLabel != null) {
+                when (mark.uploadState) {
+                    UploadState.QUEUED -> StatusLabel(datasetLabel, StatusKind.Warn, icon = MurmurIcons.storage)
+                    UploadState.UPLOADED -> StatusLabel(datasetLabel, StatusKind.Ok, icon = MurmurIcons.check)
+                    UploadState.FAILED -> StatusLabel(datasetLabel, StatusKind.Err, icon = MurmurIcons.alert)
+                }
             }
             Text(time, style = t.mono, color = c.ink3, maxLines = 1)
         }

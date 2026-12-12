@@ -14,8 +14,10 @@ import app.murmur.core.prompt.PromptEditRules
 import app.murmur.core.prompt.PromptProfile
 import app.murmur.core.prompt.PromptRenderer
 import app.murmur.core.prompt.RenderInput
+import app.murmur.core.store.EntryContext
 import app.murmur.core.store.Settings
 import app.murmur.core.store.Tone
+import kotlinx.serialization.json.jsonObject
 
 /**
  * One cleanup call (prompts/README "App flow around the LLM"): render -> generate -> guard. Shared by the dictation
@@ -38,6 +40,17 @@ internal class Cleaner(
         settings.promptOverride?.takeIf { PromptEditRules.overrideApplies(profile, it.baseProfile) }?.systemText
 
     fun promptVersion(profile: PromptProfile, override: String?): String = profile.name + if (override != null) "+edited" else ""
+
+    /** What the cleanup saw besides the transcript, for the History entry (ADR-094). */
+    fun context(active: ActiveLlm, ctx: CtxV2?, promptVersion: String?): EntryContext {
+        val rendered = ctx?.let { runCatching { renderer.renderContext(it, profile(active).ctx2) }.getOrNull() }
+        return EntryContext(
+            ctx = ctx?.let { CtxV2.json.encodeToJsonElement(CtxV2.serializer(), it).jsonObject },
+            rendered = rendered,
+            terms = EntryContext.termsOf(rendered),
+            promptVersion = promptVersion,
+        )
+    }
 
     /** What :llm prefills and snapshots (render.cache_prefix). */
     fun prefix(active: ActiveLlm, preferences: String?, override: String?): String =

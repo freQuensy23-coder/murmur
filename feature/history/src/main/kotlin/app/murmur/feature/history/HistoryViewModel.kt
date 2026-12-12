@@ -321,6 +321,16 @@ class HistoryViewModel(
         }
     }
 
+    /** "Add to dataset": kept past retention and uploaded daily; off returns the entry to normal retention. */
+    fun setDataset(id: EntryId, marked: Boolean): Job = viewModelScope.launch(start = CoroutineStart.ATOMIC) {
+        withContext(NonCancellable) { deps.history.setDataset(id, marked) }
+    }
+
+    /** "Edit text" of a dataset entry: the expected output; blank or the final text itself clears the edit. */
+    fun saveTarget(id: EntryId, target: String): Job = viewModelScope.launch(start = CoroutineStart.ATOMIC) {
+        withContext(NonCancellable) { deps.history.setTarget(id, target.takeIf { it.isNotBlank() }) }
+    }
+
     private fun runBusy(id: EntryId, kind: Busy, block: suspend () -> Unit): Job = viewModelScope.launch {
         if (busy.value[id] != null) return@launch
         busy.value = busy.value + (id to kind)
@@ -347,7 +357,7 @@ class HistoryViewModel(
                 dayKind = dayKind(e.localDay, n.today),
                 durationMs = e.audio?.durationMs ?: e.timings.recordMs.takeIf { it > 0 },
                 audio = a,
-                deletesAt = if (days > 0) RetentionPolicy.deletesAt(e.localDay, days, n.zone) else null,
+                deletesAt = if (days > 0 && e.dataset == null) RetentionPolicy.deletesAt(e.localDay, days, n.zone) else null,
                 diff = diffOf(e),
                 models = modelsOf(e),
                 busy = b[id],

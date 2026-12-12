@@ -145,6 +145,7 @@ internal fun EntryDetail(vm: HistoryViewModel, id: EntryId, onClose: () -> Unit,
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 DetailBody(s, textMode, onMode = { mode = it.ordinal })
                 ContextSection(s)
+                DatasetSection(s, onToggle = { vm.setDataset(id, it) }, onSaveTarget = { vm.saveTarget(id, it) })
                 Spacer(Modifier.height(24.dp))
             }
             MurmurSnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
@@ -411,7 +412,11 @@ private fun ContextSection(s: DetailUiState) {
     val appValue = if (entry.app.conversation.isNullOrBlank()) s.appName else stringResource(R.string.hist_ctx_app_chat, s.appName, entry.app.conversation!!)
     rows += stringResource(R.string.hist_ctx_app) to { Text(appValue, style = value, color = c.ink, textAlign = TextAlign.End) }
     val words = entry.contextWords
-    val screen = if (words != null && words > 0) pluralStringResource(R.plurals.hist_ctx_screen_words, words, words) else stringResource(R.string.hist_ctx_screen_unused)
+    val screen = when {
+        words == null || words <= 0 -> stringResource(R.string.hist_ctx_screen_unused)
+        entry.context?.ctx?.get("screen") != null -> pluralStringResource(R.plurals.hist_ctx_screen_words_stored, words, words)
+        else -> pluralStringResource(R.plurals.hist_ctx_screen_words, words, words)
+    }
     rows += stringResource(R.string.hist_ctx_screen) to { Text(screen, style = value, color = c.ink, textAlign = TextAlign.End) }
     val cleanup = entry.cleanup
     if (cleanup?.model != null) {
@@ -441,6 +446,7 @@ private fun ContextSection(s: DetailUiState) {
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp)) {
         Overline(stringResource(R.string.hist_context), Modifier.padding(bottom = 4.dp))
         KeyValueTable(rows)
+        entry.context?.let { StoredContext(it) }
         s.deletesAt?.let { at ->
             val whenText = stringResource(R.string.hist_date_at_time, formats.dayShort(at.toLocalDate()), formats.time(at))
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

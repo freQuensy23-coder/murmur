@@ -9,7 +9,9 @@ import app.murmur.core.store.AudioRef
 import app.murmur.core.store.BenchmarkRecord
 import app.murmur.core.store.BenchmarkResultData
 import app.murmur.core.store.CleanupUse
+import app.murmur.core.store.DatasetMark
 import app.murmur.core.store.DictationMetrics
+import app.murmur.core.store.EntryContext
 import app.murmur.core.store.EntryStatus
 import app.murmur.core.store.HistoryEntry
 import app.murmur.core.store.InsertMethod
@@ -75,6 +77,13 @@ internal fun HistoryEntry.toRow(id: Long = this.id.value, pendingDelete: Boolean
     failureCode = failureCode,
     revision = revision,
     contextWords = contextWords,
+    contextJson = context?.toJson(),
+    uuid = uuid,
+    dataset = dataset != null,
+    datasetTarget = dataset?.target,
+    uploadedHash = dataset?.uploadedHash,
+    uploadedAtMs = dataset?.uploadedAtMs,
+    uploadError = dataset?.uploadError,
     pendingDelete = pendingDelete,
     searchText = SearchText.of(finalText, rawText),
 )
@@ -97,6 +106,9 @@ internal fun HistoryRow.toEntry() = HistoryEntry(
     failureCode = failureCode,
     revision = revision,
     contextWords = contextWords,
+    context = contextJson?.let(EntryContext::fromJson),
+    uuid = uuid,
+    dataset = if (dataset) DatasetMark(datasetTarget, uploadedHash, uploadedAtMs, uploadError) else null,
 )
 
 internal fun HistoryRow.audioRef(): AudioRef? =

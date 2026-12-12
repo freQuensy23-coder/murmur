@@ -2,11 +2,15 @@ package app.murmur.data.db
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.murmur.core.model.EntryId
+import app.murmur.core.store.DatasetMark
+import app.murmur.core.store.EntryContext
 import app.murmur.core.store.EntryStatus
 import app.murmur.core.store.HistoryEntry
 import app.murmur.core.store.InsertMethod
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -155,5 +159,39 @@ class HistoryRepositoryTest {
         assertEquals(listOf(LocalDate.of(2026, 11, 12)), repo.entries().first().map { it.localDay })
         assertFalse(File(old.path).exists())
         assertTrue(File(kept.path).exists())
+    }
+
+    @Test
+    fun contextAndDatasetStateRoundTrip() = runBlocking {
+        val ctx = EntryContext(
+            ctx = buildJsonObject { put("v", 2); put("app", buildJsonObject { put("package", "org.telegram.messenger") }) },
+            rendered = "<context>\nApp: Telegram — chat message\nTerms on screen: Дима; Murmur\n</context>",
+            terms = listOf("Дима", "Murmur"),
+            promptVersion = "default.v4",
+        )
+        val id = repo.insert(entry(at(18, 9)).copy(context = ctx))
+        assertEquals(ctx, repo.entry(id).first()!!.context)
+        assertNull(repo.entry(id).first()!!.dataset)
+
+        repo.setDataset(id, true)
+        val uuid = repo.entry(id).first()!!.uuid!!
+        repo.setTarget(id, "Привет, Дима! Буду через десять минут.")
+        repo.recordUpload(id, "h1", 5L)
+        val marked = repo.entry(id).first()!!
+        assertEquals(DatasetMark("Привет, Дима! Буду через десять минут.", "h1", 5L, null), marked.dataset)
+        assertEquals(listOf(id), repo.datasetEntries().map { it.id })
+
+        repo.update(marked.copy(finalText = "re-polished", uuid = null, dataset = null))
+        val after = repo.entry(id).first()!!
+        assertEquals(uuid, after.uuid)
+        assertEquals("Привет, Дима! Буду через десять минут.", after.dataset!!.target)
+        assertNull(after.dataset!!.uploadedHash)
+
+        repo.setTarget(id, "re-polished")
+        assertNull(repo.entry(id).first()!!.dataset!!.target)
+        repo.setDataset(id, false)
+        assertNull(repo.entry(id).first()!!.dataset)
+        assertEquals(uuid, repo.entry(id).first()!!.uuid)
+        assertTrue(repo.datasetEntries().isEmpty())
     }
 }

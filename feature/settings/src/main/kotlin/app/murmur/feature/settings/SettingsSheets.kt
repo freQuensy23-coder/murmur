@@ -42,6 +42,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.murmur.core.store.BubbleSize
 import app.murmur.core.store.BubbleVisibility
@@ -117,6 +119,7 @@ internal fun SettingsSheets(kind: SheetKind, ui: SettingsUi, vm: SettingsViewMod
                 SheetFootnote(stringResource(R.string.retention_footnote))
             }
             SheetKind.TONE_ADD -> ToneAddSheet(ui, vm, onDismiss)
+            SheetKind.DATASET_KEY -> DatasetKeySheet(vm, onDismiss)
             SheetKind.TIMEOUT_SCALE -> {
                 SheetHeader(stringResource(R.string.settings_debug_timeout), stringResource(R.string.settings_debug_timeout_sub))
                 Options {
@@ -129,6 +132,66 @@ internal fun SettingsSheets(kind: SheetKind, ui: SettingsUi, vm: SettingsViewMod
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DatasetKeySheet(vm: SettingsViewModel, onDismiss: () -> Unit) {
+    val status = vm.dataset.value
+    var id by rememberSaveable { mutableStateOf(status?.accessKeyId.orEmpty()) }
+    var secret by rememberSaveable { mutableStateOf("") }
+    SheetHeader(stringResource(R.string.settings_dataset_key), stringResource(R.string.settings_dataset_key_body))
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        KeyField(id, { id = it }, stringResource(R.string.settings_dataset_key_id), secret = false, tag = "dataset-key-id")
+        KeyField(secret, { secret = it }, stringResource(R.string.settings_dataset_key_secret), secret = true, tag = "dataset-key-secret")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            if (status?.hasCredentials == true) {
+                MurmurButton(
+                    stringResource(R.string.settings_dataset_key_remove), { vm.clearDatasetKey(); onDismiss() },
+                    style = ButtonStyle.Destructive, size = ButtonSize.Small,
+                )
+            }
+            MurmurButton(
+                stringResource(R.string.settings_save), { vm.saveDatasetKey(id, secret); onDismiss() },
+                size = ButtonSize.Small, enabled = id.isNotBlank() && secret.isNotBlank(),
+                modifier = Modifier.testTag(SettingsTags.sheetOption("dataset-key-save")),
+            )
+        }
+    }
+}
+
+@Composable
+private fun KeyField(value: String, onChange: (String) -> Unit, label: String, secret: Boolean, tag: String) {
+    val c = MurmurTheme.colors
+    val t = MurmurTheme.type
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(MurmurShapes.md)
+            .background(c.surface)
+            .border(2.dp, c.ink, MurmurShapes.md)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = t.body.copy(color = c.ink),
+            cursorBrush = SolidColor(c.accent),
+            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (secret) KeyboardType.Password else KeyboardType.Ascii,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = Modifier.fillMaxWidth().testTag(SettingsTags.sheetOption(tag)).semantics { contentDescription = label },
+            decorationBox = { inner ->
+                if (value.isEmpty()) Text(label, style = t.body, color = c.ink3)
+                inner()
+            },
+        )
     }
 }
 

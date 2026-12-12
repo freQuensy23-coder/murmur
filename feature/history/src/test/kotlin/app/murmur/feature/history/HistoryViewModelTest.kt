@@ -433,6 +433,39 @@ class HistoryViewModelTest {
     }
 
     @Test
+    fun aDatasetEntryHasNoDeletionTimeAndKeepsTheEditedTargetApartFromTheFinalText() = runTest {
+        val w = World()
+        val vm = setUp(w, fixedClock())
+        val id = w.ids[0]
+        vm.open(id)
+        runCurrent()
+        val final = vm.detail.value!!.entry!!.finalText!!
+        assertFalse(vm.detail.value!!.inDataset)
+
+        vm.setDataset(id, true)
+        runCurrent()
+        assertTrue(vm.detail.value!!.inDataset)
+        assertNull(vm.detail.value!!.deletesAt)
+        assertEquals(final, vm.detail.value!!.target)
+
+        vm.saveTarget(id, "Исправленный текст.")
+        runCurrent()
+        val d = vm.detail.value!!
+        assertEquals("Исправленный текст.", d.target)
+        assertEquals(final, d.entry!!.finalText)
+        assertEquals("Исправленный текст.", d.entry!!.dataset!!.target)
+
+        vm.saveTarget(id, "  ")
+        runCurrent()
+        assertNull(vm.detail.value!!.entry!!.dataset!!.target)
+
+        vm.setDataset(id, false)
+        runCurrent()
+        assertFalse(vm.detail.value!!.inDataset)
+        assertEquals(ZonedDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZONE), vm.detail.value!!.deletesAt)
+    }
+
+    @Test
     fun failedEntryWithoutItsRecordingCannotBeRetried() = runTest {
         val w = World()
         val vm = setUp(w, fixedClock())

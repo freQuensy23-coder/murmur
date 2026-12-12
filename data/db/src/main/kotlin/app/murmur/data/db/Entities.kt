@@ -6,10 +6,11 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * History row (DESIGN 6.3). Text + audio reference only: no screen text, no OCR, no context (D9).
+ * History row (DESIGN 6.3): text, audio reference and the context the cleanup saw (context_json, ADR-094).
  * local_day is the ISO date at creation in the then-current zone (retention is per calendar day).
+ * dataset = 1: kept past retention and uploaded by the dataset job; the upload columns are its last result.
  */
-@Entity(tableName = "history", indices = [Index("local_day"), Index("created_at"), Index("pkg")])
+@Entity(tableName = "history", indices = [Index("local_day"), Index("created_at"), Index("pkg"), Index("dataset")])
 data class HistoryRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(name = "created_at") val createdAtMs: Long,
@@ -43,8 +44,15 @@ data class HistoryRow(
     @ColumnInfo(name = "insert_method") val insertMethod: String?,
     @ColumnInfo(name = "failure_code") val failureCode: String?,
     val revision: Int = 1,
-    /** Count only; screen text is never stored (ADR-043). */
     @ColumnInfo(name = "context_words") val contextWords: Int? = null,
+    /** EntryContext JSON; added in schema 3. */
+    @ColumnInfo(name = "context_json") val contextJson: String? = null,
+    val uuid: String? = null,
+    @ColumnInfo(defaultValue = "0") val dataset: Boolean = false,
+    @ColumnInfo(name = "dataset_target") val datasetTarget: String? = null,
+    @ColumnInfo(name = "uploaded_hash") val uploadedHash: String? = null,
+    @ColumnInfo(name = "uploaded_at") val uploadedAtMs: Long? = null,
+    @ColumnInfo(name = "upload_error") val uploadError: String? = null,
     /** Soft delete for the Undo snackbar (DESIGN 6.3); committed when the snackbar times out. */
     @ColumnInfo(name = "pending_delete") val pendingDelete: Boolean = false,
     /**

@@ -119,4 +119,29 @@
     <string name="hist_repolish_no_model">Choose a cleanup model in Models to re-polish.</string>
     <!-- A Retry / Re-polish failure shown on the list: "Telegram: Couldn't re-polish. The text is unchanged." -->
     <string name="hist_event_app">%1$s: %2$s</string>
+    <plurals name="hist_ctx_screen_words_stored">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
+    <string name="hist_ctx_stored">What the cleanup saw</string>
+    <string name="hist_ctx_field">Field</string>
+    <string name="hist_ctx_before">Before the cursor</string>
+    <string name="hist_ctx_ocr">Screen text (OCR)</string>
+    <string name="hist_ctx_terms">Terms on screen</string>
+    <string name="hist_ctx_privacy">Privacy</string>
+    <string name="hist_ctx_prompt">Prompt version</string>
+    <string name="hist_ctx_rendered">Context block as sent</string>
+    <string name="hist_dataset_section">Dataset</string>
+    <string name="hist_dataset">Add to dataset</string>
+    <string name="hist_dataset_off_sub">Keeps this entry and uploads it once a day to the training dataset</string>
+    <string name="hist_dataset_queued">Kept · waiting for the daily upload</string>
+    <string name="hist_dataset_failed">Kept · upload failed, retries later</string>
+    <string name="hist_dataset_uploaded">Kept · uploaded %1$s</string>
+    <string name="hist_target">Expected text</string>
+    <string name="hist_target_edited">Expected text (edited)</string>
+    <string name="hist_edit_text">Edit text</string>
+    <string name="hist_save">Save</string>
+    <string name="hist_row_dataset_queued">Dataset</string>
+    <string name="hist_row_dataset_uploaded">Uploaded</string>
+    <string name="hist_row_dataset_failed">Upload failed</string>
 </resources>

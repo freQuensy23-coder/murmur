@@ -14,6 +14,7 @@ import app.murmur.core.prompt.PromptProfile
 import app.murmur.core.store.BubbleSize
 import app.murmur.core.store.BubbleVisibility
 import app.murmur.core.store.CleanupChoice
+import app.murmur.core.store.DatasetStatus
 import app.murmur.core.store.Feedback
 import app.murmur.core.store.RetentionPolicy
 import app.murmur.core.store.Settings
@@ -108,6 +109,28 @@ class SettingsViewModel(
 
     fun checkForUpdates() {
         deps.updater?.checkAndUpdate()
+    }
+
+    /** Settings > Dataset; null when no dataset sync is wired. */
+    val dataset: StateFlow<DatasetStatus?> = deps.dataset?.status ?: MutableStateFlow<DatasetStatus?>(null).asStateFlow()
+
+    fun saveDatasetKey(accessKeyId: String, secret: String) {
+        val sync = deps.dataset ?: return
+        if (accessKeyId.isBlank() || secret.isBlank()) return
+        scope.launch { guarded("dataset_key", SettingsEvent.NOT_SAVED) { sync.setCredentials(accessKeyId.trim(), secret.trim()) } }
+    }
+
+    fun clearDatasetKey() {
+        val sync = deps.dataset ?: return
+        scope.launch { guarded("dataset_key_clear", SettingsEvent.NOT_SAVED) { sync.clearCredentials() } }
+    }
+
+    fun uploadDatasetNow() {
+        val sync = deps.dataset ?: return
+        if (sync.status.value.hasCredentials) {
+            sync.uploadNow()
+            _events.value = SettingsEvent.UPLOAD_STARTED
+        }
     }
 
     private val profile: StateFlow<PromptProfile?> = combine(deps.settings.settings, deps.catalog.catalog) { s, c -> activeProfileName(s, c) }
@@ -332,7 +355,7 @@ class SettingsViewModel(
                     return@guarded
                 }
                 val firstKept = RetentionPolicy.firstKeptDay(today(), days)
-                val count = withContext(io) { deps.history.entries().first().count { it.localDay.isBefore(firstKept) } }
+                val count = withContext(io) { deps.history.entries().first().count { it.dataset == null && it.localDay.isBefore(firstKept) } }
                 if (count == 0) applyRetention(days) else _retentionConfirm.value = RetentionConfirm(days, count)
             }
         }
@@ -430,6 +453,7 @@ enum class SettingsEvent {
     DELETE_FAILED,
     /** A shorter period is stored but the immediate deletion failed; the start-up and midnight runs delete by it. */
     DELETION_DEFERRED,
+    UPLOAD_STARTED,
 }
 
 /** D9: codes and the place only, never text, packages or settings values. */
@@ -441,8 +465,8 @@ internal object SettingsLog {
     }
 }
 
-/** DESIGN 6.5 inner display: the 260 dp category list. [APP] exists when an updater is wired; [DEBUG] in debug builds only. */
-enum class SettingsCategory { DICTATION, BUBBLE, CLEANUP, PRIVACY, PERMISSIONS, APP, DEBUG }
+/** DESIGN 6.5 inner display: the 260 dp category list. [APP] / [DATASET] exist when wired; [DEBUG] in debug builds only. */
+enum class SettingsCategory { DICTATION, BUBBLE, CLEANUP, PRIVACY, DATASET, PERMISSIONS, APP, DEBUG }
 
 /** Screens below Settings: the prompt editor and Tone per app. */
 enum class SubScreen { PROMPT, TONE }

@@ -1,0 +1,517 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "9729be4290a55efbdc10174dab7b15a5",
+    "entities": [
+      {
+        "tableName": "history",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `created_at` INTEGER NOT NULL, `local_day` TEXT NOT NULL, `pkg` TEXT NOT NULL, `app_label` TEXT, `conversation` TEXT, `status` TEXT NOT NULL, `final_text` TEXT, `raw_text` TEXT, `language` TEXT, `asr_model` TEXT, `asr_artifact` TEXT, `asr_unit` TEXT, `llm_model` TEXT, `llm_artifact` TEXT, `llm_unit` TEXT, `prompt_version` TEXT, `cleanup_outcome` TEXT, `tone` TEXT, `audio_path` TEXT, `audio_ms` INTEGER, `audio_bytes` INTEGER, `audio_codec` TEXT, `record_ms` INTEGER NOT NULL, `speech_ms` INTEGER NOT NULL, `stop_to_done_ms` INTEGER, `asr_tail_ms` INTEGER, `llm_ms` INTEGER, `ocr_ms` INTEGER, `insert_method` TEXT, `failure_code` TEXT, `revision` INTEGER NOT NULL, `context_words` INTEGER, `context_json` TEXT, `uuid` TEXT, `dataset` INTEGER NOT NULL DEFAULT 0, `dataset_target` TEXT, `uploaded_hash` TEXT, `uploaded_at` INTEGER, `upload_error` TEXT, `pending_delete` INTEGER NOT NULL, `search_text` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localDay",
+            "columnName": "local_day",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pkg",
+            "columnName": "pkg",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "appLabel",
+            "columnName": "app_label",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "conversation",
+            "columnName": "conversation",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "finalText",
+            "columnName": "final_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "rawText",
+            "columnName": "raw_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "language",
+            "columnName": "language",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "asrModel",
+            "columnName": "asr_model",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "asrArtifact",
+            "columnName": "asr_artifact",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "asrUnit",
+            "columnName": "asr_unit",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "llmModel",
+            "columnName": "llm_model",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "llmArtifact",
+            "columnName": "llm_artifact",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "llmUnit",
+            "columnName": "llm_unit",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "promptVersion",
+            "columnName": "prompt_version",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cleanupOutcome",
+            "columnName": "cleanup_outcome",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "tone",
+            "columnName": "tone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "audioPath",
+            "columnName": "audio_path",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "audioMs",
+            "columnName": "audio_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "audioBytes",
+            "columnName": "audio_bytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "audioCodec",
+            "columnName": "audio_codec",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "recordMs",
+            "columnName": "record_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "speechMs",
+            "columnName": "speech_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stopToDoneMs",
+            "columnName": "stop_to_done_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "asrTailMs",
+            "columnName": "asr_tail_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "llmMs",
+            "columnName": "llm_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "ocrMs",
+            "columnName": "ocr_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "insertMethod",
+            "columnName": "insert_method",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "failureCode",
+            "columnName": "failure_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "contextWords",
+            "columnName": "context_words",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "contextJson",
+            "columnName": "context_json",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dataset",
+            "columnName": "dataset",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "datasetTarget",
+            "columnName": "dataset_target",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "uploadedHash",
+            "columnName": "uploaded_hash",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "uploadedAtMs",
+            "columnName": "uploaded_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "uploadError",
+            "columnName": "upload_error",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "pendingDelete",
+            "columnName": "pending_delete",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "searchText",
+            "columnName": "search_text",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_history_local_day",
+            "unique": false,
+            "columnNames": [
+              "local_day"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_history_local_day` ON `${TABLE_NAME}` (`local_day`)"
+          },
+          {
+            "name": "index_history_created_at",
+            "unique": false,
+            "columnNames": [
+              "created_at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_history_created_at` ON `${TABLE_NAME}` (`created_at`)"
+          },
+          {
+            "name": "index_history_pkg",
+            "unique": false,
+            "columnNames": [
+              "pkg"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_history_pkg` ON `${TABLE_NAME}` (`pkg`)"
+          },
+          {
+            "name": "index_history_dataset",
+            "unique": false,
+            "columnNames": [
+              "dataset"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_history_dataset` ON `${TABLE_NAME}` (`dataset`)"
+          }
+        ]
+      },
+      {
+        "tableName": "metrics",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `created_at` INTEGER NOT NULL, `local_day` TEXT NOT NULL, `pkg` TEXT NOT NULL, `status` TEXT NOT NULL, `language` TEXT, `mixed_language` INTEGER NOT NULL, `words_final` INTEGER NOT NULL, `words_raw` INTEGER NOT NULL, `record_ms` INTEGER NOT NULL, `speech_ms` INTEGER NOT NULL, `stop_to_done_ms` INTEGER, `edit_distance_words` INTEGER NOT NULL, `fillers_removed` INTEGER NOT NULL, `fixes` INTEGER NOT NULL, `cleanup_applied` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localDay",
+            "columnName": "local_day",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pkg",
+            "columnName": "pkg",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "language",
+            "columnName": "language",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mixedLanguage",
+            "columnName": "mixed_language",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wordsFinal",
+            "columnName": "words_final",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wordsRaw",
+            "columnName": "words_raw",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recordMs",
+            "columnName": "record_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "speechMs",
+            "columnName": "speech_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stopToDoneMs",
+            "columnName": "stop_to_done_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "editDistanceWords",
+            "columnName": "edit_distance_words",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fillersRemoved",
+            "columnName": "fillers_removed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fixes",
+            "columnName": "fixes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cleanupApplied",
+            "columnName": "cleanup_applied",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_metrics_local_day",
+            "unique": false,
+            "columnNames": [
+              "local_day"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_metrics_local_day` ON `${TABLE_NAME}` (`local_day`)"
+          }
+        ]
+      },
+      {
+        "tableName": "benchmark",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `artifact` TEXT NOT NULL, `unit` TEXT NOT NULL, `app_version` TEXT NOT NULL, `fingerprint` TEXT NOT NULL, `at_ms` INTEGER NOT NULL, `valid` INTEGER NOT NULL, `invalid_reason` TEXT, `result` TEXT NOT NULL, `notes` TEXT NOT NULL DEFAULT '{}')",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "artifact",
+            "columnName": "artifact",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unit",
+            "columnName": "unit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "appVersion",
+            "columnName": "app_version",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fingerprint",
+            "columnName": "fingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "atMs",
+            "columnName": "at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "valid",
+            "columnName": "valid",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "invalidReason",
+            "columnName": "invalid_reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "result",
+            "columnName": "result",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'{}'"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_benchmark_artifact_unit_at_ms",
+            "unique": false,
+            "columnNames": [
+              "artifact",
+              "unit",
+              "at_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_benchmark_artifact_unit_at_ms` ON `${TABLE_NAME}` (`artifact`, `unit`, `at_ms`)"
+          }
+        ]
+      },
+      {
+        "tableName": "custom_model",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `json` TEXT NOT NULL, `added_ms` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "json",
+            "columnName": "json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "addedMs",
+            "columnName": "added_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9729be4290a55efbdc10174dab7b15a5')"
+    ]
+  }
+}

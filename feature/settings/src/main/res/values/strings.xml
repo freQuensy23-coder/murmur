@@ -258,4 +258,27 @@
     <string name="settings_update_err_no_apk">No compatible APK found in the latest release.</string>
     <string name="settings_update_err_verify">Download verification failed. Try again.</string>
     <string name="settings_update_err_install">Couldn\'t start installer. Try again.</string>
+    <string name="settings_section_dataset">Dataset</string>
+    <string name="settings_dataset_key">Upload key</string>
+    <string name="settings_dataset_key_body">Write-only key for the training dataset bucket. Stored encrypted on this phone, never in the app.</string>
+    <string name="settings_dataset_key_id">Access key ID</string>
+    <string name="settings_dataset_key_secret">Secret</string>
+    <string name="settings_dataset_key_remove">Remove</string>
+    <string name="settings_dataset_key_set">Key %1$s</string>
+    <string name="settings_dataset_key_missing">No key: entries marked for the dataset stay queued</string>
+    <string name="settings_dataset_key_ok">Set</string>
+    <string name="settings_dataset_key_none">Not set</string>
+    <string name="settings_dataset_endpoint">Server</string>
+    <string name="settings_dataset_upload_now">Upload now</string>
+    <string name="settings_dataset_none">No entries in the dataset. Add them from History.</string>
+    <plurals name="settings_dataset_waiting_key">
+        <item quantity="one">%d entry waits for an upload key</item>
+        <item quantity="other">%d entries wait for an upload key</item>
+    </plurals>
+    <plurals name="settings_dataset_queue">
+        <item quantity="one">%1$d entry · %2$d to upload · %3$d failed</item>
+        <item quantity="other">%1$d entries · %2$d to upload · %3$d failed</item>
+    </plurals>
+    <string name="settings_dataset_last">Last upload %1$s</string>
+    <string name="settings_dataset_upload_started">Uploading the dataset when online</string>
 </resources>

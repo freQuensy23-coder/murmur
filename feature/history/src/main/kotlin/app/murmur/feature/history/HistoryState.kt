@@ -118,6 +118,9 @@ data class DetailUiState(
     /** Try again needs the stored recording (DESIGN 6.3 error states). */
     val canRetry: Boolean get() = failed && audio is AudioUi.Ready && busy == null
     val canRepolish: Boolean get() = !entry?.rawText.isNullOrBlank() && busy == null
+    val inDataset: Boolean get() = entry?.dataset != null
+    /** The expected text of a dataset entry: the user's edit, else the final text. */
+    val target: String get() = entry?.dataset?.target ?: entry?.finalText.orEmpty()
 }
 
 data class ModelLine(val name: String, val unit: ComputeUnit)

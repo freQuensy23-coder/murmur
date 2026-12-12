@@ -42,7 +42,10 @@ class OrchestratorFlowTest {
         assertEquals("accept", e.cleanup?.outcome)
         assertEquals("default.v1", e.cleanup?.promptVersion)
         assertEquals(InsertMethod.COMMIT_TEXT, e.insertMethod)
-        assertEquals(2, e.contextWords)                                     // "Лёша Козлов": the count only
+        assertEquals(2, e.contextWords)
+        assertEquals("default.v1", e.context?.promptVersion)
+        assertTrue(e.context?.rendered?.contains("Лёша Козлов") == true)
+        assertNotNull(e.context?.ctx)
         assertEquals(2_800L, e.timings.recordMs)
         assertNotNull(e.timings.stopToDoneMs)
         // Audio file named by AudioKey = createdAt-session (ADR-053), and it is the entry's audio.

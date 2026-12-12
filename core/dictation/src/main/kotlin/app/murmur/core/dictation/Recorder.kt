@@ -22,8 +22,8 @@ import app.murmur.core.store.Timings
 import java.time.LocalDate
 
 /**
- * History row + metrics row of one dictation (ARCHITECTURE 11 step 6, 12). Text only, never screen text (D9);
- * `context_words` is a number (ADR-043). Retention 0 writes no history row and no audio (RetentionPolicy.keepsHistory);
+ * History row + metrics row of one dictation (ARCHITECTURE 11 step 6, 12). Text, audio and the context the cleanup saw
+ * (ADR-094, under the same retention). Retention 0 writes no history row and no audio (RetentionPolicy.keepsHistory);
  * the numbers-only metrics row is independent of history retention (ADR-035). IN_APP practice stores nothing.
  * A failing write never blocks delivery: the text is already out. A retry (SessionRun.retryOf) updates its entry in
  * place, keeps its audio and adds no metrics row: the dictation's numbers row was written when it first failed, and
@@ -116,6 +116,7 @@ internal class Recorder(
                 ocrMs = null,
             ),
             contextWords = null,
+            context = run.cleanupContext,
         )
         return try { history.update(updated); e.id } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; null }
     }
@@ -156,6 +157,7 @@ internal class Recorder(
             insertMethod = method,
             failureCode = failureCode,
             contextWords = run.contextWords?.takeIf { run.cleanupUsedScreen },
+            context = run.cleanupContext,
         )
         return try { history.insert(entry) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
     }
