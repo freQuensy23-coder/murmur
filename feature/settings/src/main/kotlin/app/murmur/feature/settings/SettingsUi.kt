@@ -76,7 +76,7 @@ import app.murmur.ui.design.rememberIsWide
 import java.text.NumberFormat
 
 /** Sheets of the Settings screen. */
-enum class SheetKind { LANGUAGES, FEEDBACK, TYPING, VISIBILITY, SIZE, HIDDEN_IN, RETENTION, TONE_ADD, TIMEOUT_SCALE }
+enum class SheetKind { LANGUAGES, FEEDBACK, TYPING, VISIBILITY, SIZE, HIDDEN_IN, RETENTION, TONE_ADD, TIMEOUT_SCALE, DATASET_KEY }
 
 /** Test tags (instrumented tests and the screenshot harness). */
 object SettingsTags {
@@ -147,6 +147,7 @@ internal fun SettingsRoot(
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val updateState by vm.updateState.collectAsStateWithLifecycle()
+    val dataset by vm.dataset.collectAsStateWithLifecycle()
     val sub by vm.sub.collectAsStateWithLifecycle()
     val category by vm.category.collectAsStateWithLifecycle()
     val wide = rememberIsWide()
@@ -173,6 +174,7 @@ internal fun SettingsRoot(
             SettingsEvent.NOT_SAVED -> stringResource(R.string.settings_not_saved)
             SettingsEvent.DELETE_FAILED -> stringResource(R.string.settings_delete_failed)
             SettingsEvent.DELETION_DEFERRED -> stringResource(R.string.settings_deletion_deferred)
+            SettingsEvent.UPLOAD_STARTED -> stringResource(R.string.settings_dataset_upload_started)
         }
     }
     LaunchedEffect(event) {
@@ -182,17 +184,19 @@ internal fun SettingsRoot(
         }
     }
     val showApp = updateState != null
+    val showDataset = dataset != null
     // A category that is not shown in this build (debug in release, app without updater) falls back to the first.
     val shownCategory = when {
         category == SettingsCategory.DEBUG && !showDebug -> SettingsCategory.DICTATION
         category == SettingsCategory.APP && !showApp -> SettingsCategory.DICTATION
+        category == SettingsCategory.DATASET && !showDataset -> SettingsCategory.DICTATION
         else -> category
     }
 
     Box(modifier.fillMaxSize().background(c.bg).testTag(SettingsTags.SCREEN)) {
         if (wide) {
             Row(Modifier.fillMaxSize()) {
-                CategoryPane(shownCategory, showApp, showDebug, versionName, onSelect = vm::selectCategory)
+                CategoryPane(shownCategory, showApp, showDataset, showDebug, versionName, onSelect = vm::selectCategory)
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when (sub) {
                         SubScreen.PROMPT -> PromptEditorHost(vm, wide = true, initialPromptDialog)
@@ -205,7 +209,7 @@ internal fun SettingsRoot(
             when (sub) {
                 SubScreen.PROMPT -> PromptEditorHost(vm, wide = false, initialPromptDialog)
                 SubScreen.TONE -> ToneScreen(vm, ui, actions, wide = false)
-                null -> CoverList(ui, updateState, versionName, actions, showDebug)
+                null -> CoverList(ui, updateState, versionName, actions, showDataset, showDebug)
             }
         }
         MurmurSnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
@@ -239,7 +243,7 @@ internal fun SettingsRoot(
 // ================================================================ cover
 
 @Composable
-private fun CoverList(ui: SettingsUi, updateState: AppUpdateState?, versionName: String?, actions: SettingsActions, showDebug: Boolean) {
+private fun CoverList(ui: SettingsUi, updateState: AppUpdateState?, versionName: String?, actions: SettingsActions, showDataset: Boolean, showDebug: Boolean) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(stringResource(R.string.settings_title))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag(SettingsTags.LIST)) {
@@ -248,7 +252,9 @@ private fun CoverList(ui: SettingsUi, updateState: AppUpdateState?, versionName:
             }
             val sections = buildList {
                 add(SettingsCategory.DICTATION); add(SettingsCategory.BUBBLE); add(SettingsCategory.CLEANUP)
-                add(SettingsCategory.PRIVACY); add(SettingsCategory.PERMISSIONS)
+                add(SettingsCategory.PRIVACY)
+                if (showDataset) add(SettingsCategory.DATASET)
+                add(SettingsCategory.PERMISSIONS)
                 if (updateState != null) add(SettingsCategory.APP)
                 if (showDebug) add(SettingsCategory.DEBUG)
             }
@@ -265,10 +271,10 @@ private fun CoverList(ui: SettingsUi, updateState: AppUpdateState?, versionName:
 
 /** Inner display: 260 dp category list with the screen title, and the version footer at the bottom. */
 @Composable
-private fun CategoryPane(selected: SettingsCategory, showApp: Boolean, showDebug: Boolean, versionName: String?, onSelect: (SettingsCategory) -> Unit) {
+private fun CategoryPane(selected: SettingsCategory, showApp: Boolean, showDataset: Boolean, showDebug: Boolean, versionName: String?, onSelect: (SettingsCategory) -> Unit) {
     val c = MurmurTheme.colors
     val categories = SettingsCategory.entries.filter {
-        (it != SettingsCategory.DEBUG || showDebug) && (it != SettingsCategory.APP || showApp)
+        (it != SettingsCategory.DEBUG || showDebug) && (it != SettingsCategory.APP || showApp) && (it != SettingsCategory.DATASET || showDataset)
     }
     BoxWithConstraints(
         Modifier
@@ -386,6 +392,7 @@ private fun SettingsCategory.title(): Int = when (this) {
     SettingsCategory.BUBBLE -> R.string.settings_section_bubble
     SettingsCategory.CLEANUP -> R.string.settings_section_cleanup
     SettingsCategory.PRIVACY -> R.string.settings_section_privacy
+    SettingsCategory.DATASET -> R.string.settings_section_dataset
     SettingsCategory.PERMISSIONS -> R.string.settings_section_permissions
     SettingsCategory.APP -> R.string.settings_section_app
     SettingsCategory.DEBUG -> R.string.settings_section_debug
@@ -396,6 +403,7 @@ private fun SettingsCategory.icon(): ImageVector = when (this) {
     SettingsCategory.BUBBLE -> MurmurIcons.bubble
     SettingsCategory.CLEANUP -> MurmurIcons.polish
     SettingsCategory.PRIVACY -> MurmurIcons.shield
+    SettingsCategory.DATASET -> MurmurIcons.storage
     SettingsCategory.PERMISSIONS -> MurmurIcons.lock
     SettingsCategory.APP -> MurmurIcons.dl
     SettingsCategory.DEBUG -> MurmurIcons.chip
@@ -413,6 +421,7 @@ private fun groupItems(
     SettingsCategory.BUBBLE -> bubbleItems(ui.settings, a)
     SettingsCategory.CLEANUP -> cleanupItems(ui, a)
     SettingsCategory.PRIVACY -> privacyItems(ui.settings, a)
+    SettingsCategory.DATASET -> datasetItems(a)
     SettingsCategory.PERMISSIONS -> permissionItems(ui, a)
     SettingsCategory.APP -> appItems(updateState ?: AppUpdateState.Idle, versionName, a)
     SettingsCategory.DEBUG -> debugItems(ui.settings, a)
@@ -578,6 +587,44 @@ private fun privacyItems(s: Settings, a: SettingsActions): List<GroupItem> {
         },
         GroupItem(indented = false) {
             SRow("delete-all", stringResource(R.string.settings_delete_all), titleColor = c.err) { a.vm.askDeleteAll() }
+        },
+    )
+}
+
+@Composable
+private fun datasetItems(a: SettingsActions): List<GroupItem> {
+    val status by a.vm.dataset.collectAsStateWithLifecycle()
+    val s = status ?: return emptyList()
+    val c = MurmurTheme.colors
+    val formats = remember { java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT) }
+    val keySub = if (s.hasCredentials) stringResource(R.string.settings_dataset_key_set, s.accessKeyId!!) else stringResource(R.string.settings_dataset_key_missing)
+    val queue = when {
+        s.marked == 0 -> stringResource(R.string.settings_dataset_none)
+        !s.hasCredentials -> pluralStringResource(R.plurals.settings_dataset_waiting_key, s.marked, s.marked)
+        else -> pluralStringResource(R.plurals.settings_dataset_queue, s.marked, s.marked, s.queued, s.failed)
+    }
+    val last = s.lastUploadMs?.let {
+        stringResource(R.string.settings_dataset_last, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it), java.time.ZoneId.systemDefault()).format(formats))
+    }
+    return listOf(
+        GroupItem {
+            SRow(
+                "dataset-key", stringResource(R.string.settings_dataset_key), keySub, MurmurIcons.lock,
+                if (s.hasCredentials) RowTrailing.Status(stringResource(R.string.settings_dataset_key_ok), StatusKind.Ok, MurmurIcons.check)
+                else RowTrailing.Status(stringResource(R.string.settings_dataset_key_none), StatusKind.Warn, null),
+            ) { a.openSheet(SheetKind.DATASET_KEY) }
+        },
+        GroupItem {
+            SRow("dataset-endpoint", stringResource(R.string.settings_dataset_endpoint), "${s.endpoint} · ${s.bucket}", MurmurIcons.globe, onClick = null)
+        },
+        GroupItem {
+            SRow(
+                "dataset-upload", stringResource(R.string.settings_dataset_upload_now), listOfNotNull(queue, last).joinToString("\n"),
+                MurmurIcons.refresh, if (s.hasCredentials && s.marked > 0) RowTrailing.Chevron(null) else RowTrailing.None,
+                enabled = s.hasCredentials && s.marked > 0,
+                titleColor = if (s.failed > 0) c.err else null,
+                onClick = if (s.hasCredentials && s.marked > 0) ({ a.vm.uploadDatasetNow() }) else null,
+            )
         },
     )
 }

@@ -99,6 +99,29 @@ class RetentionTest {
     }
 
     @Test
+    fun aDatasetEntrySurvivesRetentionAndTheOrphanSweepUntilUnmarked() = runBlocking {
+        val d = LocalDate.of(2026, 11, 18)
+        val kept = dictation(d.atTime(10, 0), 1)
+        val plain = dictation(d.atTime(11, 0), 2)
+        val id = history.entries().first().single { File(it.audio!!.path) == kept }.id
+        history.setDataset(id, true)
+
+        setNow(LocalDateTime.of(2026, 12, 9, 12, 0))
+        assertEquals(1, retention.runNow(7))
+        assertEquals(listOf(id), history.entries().first().map { it.id })
+        assertTrue(kept.exists())
+        assertFalse(plain.exists())
+        assertEquals(0, retention.deleteOrphanAudio())
+        assertEquals(0, retention.runAtStart(7))
+        assertTrue(kept.exists())
+
+        history.setDataset(id, false)
+        assertEquals(1, retention.runNow(7))
+        assertTrue(history.entries().first().isEmpty())
+        assertFalse(kept.exists())
+    }
+
+    @Test
     fun metricsAreKeptNinetyDaysIndependentOfHistory() = runBlocking {
         val today = LocalDate.of(2026, 11, 18)
         val kept = Wp12MetricsFixture.row(today.minusDays(89), "a", wordsFinal = 1, recordMs = 1_000, speechMs = 1_000, stopToDoneMs = 1)

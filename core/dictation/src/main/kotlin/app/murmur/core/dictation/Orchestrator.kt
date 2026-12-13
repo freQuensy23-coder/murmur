@@ -99,6 +99,7 @@ data class DictationDeps(
     val system: SystemConditions,
     /** ADR-083: exit records of the inference processes (a death during a load for memory is OutOfMemory). */
     val exits: ProcessExits = ProcessExits.NONE,
+    val editObserver: PostInsertObserver = PostInsertObserver.NONE,
 )
 
 /**
@@ -304,6 +305,7 @@ class DictationOrchestrator(
     )
 
     private fun beginSession(arming: DictationState.Arming, settings: Settings, cfg: DictationConfig) {
+        deps.editObserver.cancel()
         run?.let { endSession(it) }
         timers.values.forEach { it.cancel() }
         timers.clear()
@@ -354,6 +356,7 @@ class DictationOrchestrator(
             r.target = null
             r.decision = null
             r.transcript = null
+            r.cleanupContext = null
             r.retryEntry = null
             if (run === r) run = null
         }
@@ -883,6 +886,7 @@ class DictationOrchestrator(
         val outcome = r.screenOutcome ?: if (r.decision?.takeScreenshot == true) ScreenOutcome.Failed else ScreenOutcome.NotTaken
         val ctx = r.target?.let { tg -> r.decision?.let { d -> deps.context.assemble(tg, d, outcome, t.language) } }
         r.cleanupUsedScreen = ctx?.screen != null
+        r.cleanupContext = cleaner.context(llm, ctx, r.promptVersion)
         r.tone = cleaner.tone(r.settings, r.target?.pkg, ctx)
         val res = cleaner.run(llm, t.text, ctx, r.settings.preferences, override, e.budget, r.tone)
         r.llmMs = res.llmMs
@@ -946,9 +950,23 @@ class DictationOrchestrator(
         }
         if (why == null && current != null && field != null) {
             // Steps 4-5: join against the current before_cursor, then the ladder (WP-02).
-            when (val ins = deps.inserter.insert(current, joinPolicy.join(field.beforeCursor, text, e.cleaned))) {
+            val joined = joinPolicy.join(field.beforeCursor, text, e.cleaned)
+            when (val ins = deps.inserter.insert(current, joined)) {
                 is InsertResult.Inserted -> {
                     val entry = recorder.text(r, EntryStatus.INSERTED, text, raw, e.cleaned, outcome, ins.method, null)
+                    if (entry != null && !field.isPassword && !FieldKinds.isPassword(field.inputType)) {
+                        deps.editObserver.watch(
+                            InsertedSpan(
+                                entryId = entry,
+                                pkg = current.pkg,
+                                insertedText = joined.trim(),
+                                prefixAnchor = PostInsertEditTracker.prefixAnchorOf(field.beforeCursor),
+                                suffixAnchor = PostInsertEditTracker.suffixAnchorOf(field.afterCursor),
+                                insertedAtMs = deps.clock.now().toEpochMilli(),
+                                modelText = text.trim(),
+                            ),
+                        )
+                    }
                     return DeliveryResult.Inserted(entry, ins.method)
                 }
                 is InsertResult.Failed -> why = ins.error

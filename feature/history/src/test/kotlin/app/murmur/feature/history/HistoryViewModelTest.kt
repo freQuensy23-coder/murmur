@@ -9,6 +9,7 @@ import app.murmur.core.model.MurmurClock
 import app.murmur.core.model.MurmurError
 import app.murmur.core.model.Outcome
 import app.murmur.core.store.EntryStatus
+import app.murmur.core.store.TargetSource
 import app.murmur.core.store.HistoryEntry
 import app.murmur.core.store.HistoryRepository
 import app.murmur.core.store.Settings
@@ -212,6 +213,42 @@ class HistoryViewModelTest {
         val vm = setUp(w, fixedClock(), seed = false)
         assertEquals(ListMode.EMPTY, vm.state.value.mode)
         w.settings.edit { it.copy(retentionDays = 0) }
+        runCurrent()
+        assertEquals(ListMode.OFF, vm.state.value.mode)
+        assertTrue(vm.state.value.days.isEmpty())
+    }
+
+    @Test
+    fun retentionZeroKeepsMarkedDatasetEntriesManageable() = runTest {
+        val w = World()
+        val vm = setUp(w, fixedClock(), seed = false)
+        val entry = Wp16HistoryFixture.entry(Wp16HistoryFixture.ITEMS[0], Wp16HistoryFixture.NOW, null)
+        var id = EntryId(0)
+        backgroundScope.launch {
+            id = w.history.insert(entry)
+            w.history.setDataset(id, true)
+        }
+        runCurrent()
+
+        w.settings.edit { it.copy(retentionDays = 0) }
+        runCurrent()
+        val s = vm.state.value
+        assertEquals(ListMode.LIST, s.mode)
+        assertEquals(0, s.retentionDays)
+        assertEquals(1, s.days.size)
+        assertFalse(s.days.single().deletesTonight)
+        assertEquals(id, s.days.single().rows.single().id)
+
+        vm.open(id)
+        runCurrent()
+        assertTrue(vm.detail.value!!.inDataset)
+        assertNull(vm.detail.value!!.deletesAt)
+
+        vm.setDataset(id, false)
+        runCurrent()
+        assertFalse(vm.detail.value!!.inDataset)
+
+        vm.delete(setOf(id))
         runCurrent()
         assertEquals(ListMode.OFF, vm.state.value.mode)
         assertTrue(vm.state.value.days.isEmpty())
@@ -433,6 +470,39 @@ class HistoryViewModelTest {
     }
 
     @Test
+    fun aDatasetEntryHasNoDeletionTimeAndKeepsTheEditedTargetApartFromTheFinalText() = runTest {
+        val w = World()
+        val vm = setUp(w, fixedClock())
+        val id = w.ids[0]
+        vm.open(id)
+        runCurrent()
+        val final = vm.detail.value!!.entry!!.finalText!!
+        assertFalse(vm.detail.value!!.inDataset)
+
+        vm.setDataset(id, true)
+        runCurrent()
+        assertTrue(vm.detail.value!!.inDataset)
+        assertNull(vm.detail.value!!.deletesAt)
+        assertEquals(final, vm.detail.value!!.target)
+
+        vm.saveTarget(id, "Исправленный текст.")
+        runCurrent()
+        val d = vm.detail.value!!
+        assertEquals("Исправленный текст.", d.target)
+        assertEquals(final, d.entry!!.finalText)
+        assertEquals("Исправленный текст.", d.entry!!.dataset!!.target)
+
+        vm.saveTarget(id, "  ")
+        runCurrent()
+        assertNull(vm.detail.value!!.entry!!.dataset!!.target)
+
+        vm.setDataset(id, false)
+        runCurrent()
+        assertFalse(vm.detail.value!!.inDataset)
+        assertEquals(ZonedDateTime.of(2026, 11, 25, 0, 0, 0, 0, ZONE), vm.detail.value!!.deletesAt)
+    }
+
+    @Test
     fun failedEntryWithoutItsRecordingCannotBeRetried() = runTest {
         val w = World()
         val vm = setUp(w, fixedClock())
@@ -641,5 +711,55 @@ class HistoryViewModelTest {
         vm.openSearch()
         runCurrent()
         assertEquals(13, vm.state.value.search!!.count)
+    }
+
+    @Test
+    fun targetSourceTransitionsFromModelToDetectedToManual() = runTest {
+        val w = World()
+        val clock = fixedClock()
+        val vm = setUp(w, clock)
+        val id = w.ids[0]
+        vm.open(id)
+        runCurrent()
+
+        val initial = vm.detail.value!!
+        assertEquals(TargetSource.MODEL, initial.targetSource)
+        assertFalse(initial.edited)
+        assertEquals(initial.entry!!.finalText, initial.target)
+
+        w.history.recordDetectedEdit(id, "Поправленный в поле текст", clock.now().toEpochMilli() + 5_000L)
+        runCurrent()
+        val afterDetected = vm.detail.value!!
+        assertEquals(TargetSource.DETECTED, afterDetected.targetSource)
+        assertTrue(afterDetected.edited)
+        assertEquals("Поправленный в поле текст", afterDetected.target)
+        assertEquals("Поправленный в поле текст", afterDetected.detectedEdit)
+
+        vm.setDataset(id, true)
+        runCurrent()
+        vm.saveTarget(id, "Ручная правка в истории")
+        runCurrent()
+        val afterManual = vm.detail.value!!
+        assertEquals(TargetSource.MANUAL, afterManual.targetSource)
+        assertTrue(afterManual.edited)
+        assertEquals("Ручная правка в истории", afterManual.target)
+        assertEquals("Поправленный в поле текст", afterManual.detectedEdit)
+        assertEquals(clock.now().toEpochMilli(), afterManual.entry!!.dataset!!.manualEditedAtMs)
+    }
+
+    @Test
+    fun searchHighlightsDetectedEditMatch() = runTest {
+        val w = World()
+        val clock = fixedClock()
+        val vm = setUp(w, clock)
+        val id = w.ids[0]
+        w.history.recordDetectedEdit(id, "Используем Qwen3.8 Max на сервере", clock.now().toEpochMilli() + 2_000L)
+        vm.openSearch()
+        vm.setQuery("Qwen3.8")
+        runCurrent()
+        val row = vm.state.value.search!!.results!!.flatMap { it.rows }.single { it.entry.id == id }
+        assertEquals(MatchIn.DETECTED_EDIT, row.matchIn)
+        assertTrue(row.text!!.contains("Qwen3.8"))
+        assertTrue(row.highlights.isNotEmpty())
     }
 }

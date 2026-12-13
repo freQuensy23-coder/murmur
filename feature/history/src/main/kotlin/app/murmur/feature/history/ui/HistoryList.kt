@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.murmur.core.model.EntryId
 import app.murmur.core.store.EntryStatus
+import app.murmur.core.store.UploadState
+import app.murmur.core.store.uploadState
 import app.murmur.feature.history.DayGroup
 import app.murmur.feature.history.FailureKind
 import app.murmur.feature.history.HistoryRow
@@ -114,6 +116,16 @@ object HistoryTags {
     const val SEGMENTS_SCROLL = "history-segments-scroll"
     /** Snackbars of the list pane (Retry / Re-polish failures of an entry that is not open). */
     const val LIST_SNACK = "history-list-snack"
+    const val CONTEXT_TOGGLE = "history-context-toggle"
+    const val CONTEXT_DETAILS = "history-context-details"
+    const val DATASET_TOGGLE = "history-dataset-toggle"
+    const val UPLOAD_STATUS = "history-upload-status"
+    const val EDIT_TARGET = "history-edit-target"
+    const val TARGET_FIELD = "history-target-field"
+    const val TARGET_SAVE = "history-target-save"
+    const val TARGET_TEXT = "history-target-text"
+    const val TARGET_LABEL = "history-target-label"
+    const val DETECTED_EDIT = "history-detected-edit"
     fun row(id: EntryId) = "history-row-${id.value}"
 }
 
@@ -302,9 +314,14 @@ private fun DayList(
 @Composable
 private fun RetentionNote(days: Int) {
     val c = MurmurTheme.colors
+    val note = if (days > 0) {
+        pluralStringResource(R.plurals.hist_retention_line, days, days)
+    } else {
+        stringResource(R.string.hist_retention_off_note)
+    }
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(MurmurIcons.clock, null, tint = c.ink3, modifier = Modifier.padding(top = 1.dp).size(16.dp))
-        Text(pluralStringResource(R.plurals.hist_retention_line, days, days), style = MurmurTheme.type.rowSub, color = c.ink3)
+        Text(note, style = MurmurTheme.type.rowSub, color = c.ink3)
     }
 }
 
@@ -354,11 +371,25 @@ private fun HistoryRowItem(
         EntryStatus.INSERTED -> null
     }
     val failureText = row.failure?.let { failureCopy(it, row.audioKept) }
-    val originalPrefix = if (row.matchIn == MatchIn.ORIGINAL) stringResource(R.string.hist_match_original) else null
+    val originalPrefix = when (row.matchIn) {
+        MatchIn.ORIGINAL -> stringResource(R.string.hist_match_original)
+        MatchIn.DETECTED_EDIT -> stringResource(R.string.hist_match_detected_edit)
+        else -> null
+    }
     val shownText = row.text ?: failureText.orEmpty()
     val selectLabel = stringResource(R.string.hist_select)
     val selectedState = stringResource(R.string.hist_selected_state)
-    val description = listOfNotNull(meta, time, status, listOfNotNull(originalPrefix, shownText).joinToString(" ")).joinToString(", ")
+    val mark = row.entry.dataset
+    val datasetLabel = mark?.let {
+        stringResource(
+            when (it.uploadState) {
+                UploadState.QUEUED -> R.string.hist_row_dataset_queued
+                UploadState.UPLOADED -> R.string.hist_row_dataset_uploaded
+                UploadState.FAILED -> R.string.hist_row_dataset_failed
+            },
+        )
+    }
+    val description = listOfNotNull(meta, time, status, datasetLabel, listOfNotNull(originalPrefix, shownText).joinToString(" ")).joinToString(", ")
     Column(
         Modifier
             .fillMaxWidth()
@@ -388,6 +419,13 @@ private fun HistoryRowItem(
                 EntryStatus.COPIED -> StatusLabel(status!!, StatusKind.Warn, icon = MurmurIcons.clip)
                 EntryStatus.FAILED -> StatusLabel(status!!, StatusKind.Err, icon = MurmurIcons.alert)
                 EntryStatus.INSERTED -> Unit
+            }
+            if (mark != null && datasetLabel != null) {
+                when (mark.uploadState) {
+                    UploadState.QUEUED -> StatusLabel(datasetLabel, StatusKind.Warn, icon = MurmurIcons.storage)
+                    UploadState.UPLOADED -> StatusLabel(datasetLabel, StatusKind.Ok, icon = MurmurIcons.check)
+                    UploadState.FAILED -> StatusLabel(datasetLabel, StatusKind.Err, icon = MurmurIcons.alert)
+                }
             }
             Text(time, style = t.mono, color = c.ink3, maxLines = 1)
         }
@@ -445,7 +483,7 @@ private fun SearchHeader(search: SearchUiState, retentionDays: Int, vm: HistoryV
         SearchField(
             query = search.query,
             onQueryChange = vm::setQuery,
-            hint = pluralStringResource(R.plurals.hist_search_hint, retentionDays.coerceAtLeast(1), retentionDays.coerceAtLeast(1)),
+            hint = if (retentionDays > 0) pluralStringResource(R.plurals.hist_search_hint, retentionDays, retentionDays) else stringResource(R.string.hist_search_cd),
             active = true,
             onBack = vm::closeSearch,
             focusRequester = focus,

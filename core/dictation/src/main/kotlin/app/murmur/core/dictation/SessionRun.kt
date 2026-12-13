@@ -86,6 +86,8 @@ internal class SessionRun(
     var llmDeferred = false
     var cleanupJob: Job? = null
     var cleanupUsedScreen = false
+    /** Written to the History entry (ADR-094), then dropped with the target. */
+    var cleanupContext: app.murmur.core.store.EntryContext? = null
     var promptVersion: String? = null
     var llmMs: Long? = null
     /** The tone the cleanup ran with (ADR-088: tonePerApp, else defaultTone for an app without a category). */

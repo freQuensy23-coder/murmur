@@ -34,9 +34,12 @@ interface HistoryDao {
     @Query("SELECT * FROM history WHERE pending_delete = 1")
     suspend fun pending(): List<HistoryRow>
 
-    /** Every row of a local day before [firstKeptDay] (ISO dates compare as text), pending or not. */
-    @Query("SELECT * FROM history WHERE local_day < :firstKeptDay")
+    /** Every row of a local day before [firstKeptDay] (ISO dates compare as text), pending or not; dataset rows stay. */
+    @Query("SELECT * FROM history WHERE local_day < :firstKeptDay AND dataset = 0")
     suspend fun before(firstKeptDay: String): List<HistoryRow>
+
+    @Query("SELECT * FROM history WHERE dataset = 1 AND pending_delete = 0 ORDER BY created_at, id")
+    suspend fun datasetRows(): List<HistoryRow>
 
     @Query("SELECT * FROM history")
     suspend fun allRows(): List<HistoryRow>

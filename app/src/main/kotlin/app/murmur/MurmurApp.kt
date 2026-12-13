@@ -3,7 +3,10 @@ package app.murmur
 import android.app.Application
 import app.murmur.core.dictation.DictationOrchestrator
 import app.murmur.core.dictation.UserInput
+import app.murmur.core.store.HistoryRepository
 import app.murmur.core.store.SettingsRepository
+import app.murmur.data.dataset.AndroidDatasetSync
+import app.murmur.data.dataset.DatasetHost
 import app.murmur.data.models.ModelDownloads
 import app.murmur.data.models.ModelJobHost
 import app.murmur.platform.a11y.A11yServiceHost
@@ -16,7 +19,7 @@ import kotlinx.coroutines.launch
  * One Application class runs in all three processes (ARCHITECTURE.md 4.1). Only :main builds the AppContainer;
  * :asr and :llm start nothing here (their Services are self-contained).
  */
-class MurmurApp : Application(), A11yServiceHost, ModelJobHost, StatusActionHandler {
+class MurmurApp : Application(), A11yServiceHost, ModelJobHost, StatusActionHandler, DatasetHost {
     /** Null in :asr / :llm. */
     var container: AppContainer? = null
         private set
@@ -30,7 +33,9 @@ class MurmurApp : Application(), A11yServiceHost, ModelJobHost, StatusActionHand
 
     override val dictation: DictationOrchestrator get() = main().orchestrator
     override val settings: SettingsRepository get() = main().settings
+    override val history: HistoryRepository get() = main().history
     override val modelDownloads: ModelDownloads get() = main().modelDownloads
+    override val datasetSync: AndroidDatasetSync? get() = container?.datasetSync
     override fun onServiceState(connected: Boolean) {
         main().serviceConnected.value = connected
         main().permissions.refresh()

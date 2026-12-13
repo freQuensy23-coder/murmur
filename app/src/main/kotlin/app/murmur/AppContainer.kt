@@ -35,6 +35,7 @@ import app.murmur.core.store.HistoryRepository
 import app.murmur.core.store.InstalledModelsRepository
 import app.murmur.core.store.MetricsRepository
 import app.murmur.core.store.SettingsRepository
+import app.murmur.data.dataset.AndroidDatasetSync
 import app.murmur.data.db.DbModule
 import app.murmur.data.db.Retention
 import app.murmur.data.models.DefaultCatalogRepository
@@ -57,6 +58,7 @@ import app.murmur.infer.api.BinderTimeouts
 import app.murmur.platform.a11y.A11yBridge
 import app.murmur.platform.a11y.A11yStatus
 import app.murmur.platform.a11y.BridgedInserter
+import app.murmur.platform.a11y.BridgedPostInsertObserver
 import app.murmur.platform.a11y.BridgedTargetReader
 import app.murmur.platform.audio.AndroidAudioCapture
 import app.murmur.platform.audio.AndroidStatusNotifier
@@ -113,6 +115,10 @@ class AppContainer(private val context: Context) {
     private val retentionScheduler by lazy { DbModule.retention(context, db, history, metrics, audioStore, settings, clock, appScope) }
     private val fakeRetention by lazy {
         Retention(history, metrics, audioStore, clock) { history.entries().first().mapNotNull { it.audio?.path }.toSet() }
+    }
+    /** Daily upload of the entries the user added to the dataset (ADR-094); real data only. */
+    val datasetSync: AndroidDatasetSync? by lazy {
+        if (fake != null) null else AndroidDatasetSync(context, history, clock, appScope, BuildConfig.VERSION_NAME)
     }
     private val retentionNow: suspend (Int) -> Int = { days -> if (fake != null) fakeRetention.runNow(days) else retentionScheduler.runNow(days) }
 
@@ -218,7 +224,7 @@ class AppContainer(private val context: Context) {
                 context = DefaultContextAssembler(), renderer = renderer, guard = guard, prompts = prompts,
                 history = history, metrics = metrics, audioStore = audioStore, feedback = feedback, memory = memory,
                 unitHealth = unitHealth, navigator = navigator, permissions = permissions, deliveryMetrics = DefaultDeliveryMetrics(),
-                system = system, exits = exits,
+                system = system, exits = exits, editObserver = BridgedPostInsertObserver(),
             ),
             appScope,
             onInternalError = { android.util.Log.e("MurmurDictation", internalErrorLine(it)) },
@@ -251,6 +257,7 @@ class AppContainer(private val context: Context) {
             retention = retentionNow, apps = apps, permissions = permissions,
             // Only release builds share the persistent release signing key required for in-place APK upgrades.
             updater = if (fake != null || BuildConfig.DEBUG) null else updater,
+            dataset = datasetSync,
         )
     }
     val onboardingDeps: OnboardingDeps by lazy {
@@ -280,6 +287,7 @@ class AppContainer(private val context: Context) {
     fun start() {
         settings
         if (fake == null) retentionScheduler.start()
+        datasetSync?.start()
         orchestrator
         appScope.launch { deviceProfile.ensure() }
         if (replacements.engines == null) {

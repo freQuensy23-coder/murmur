@@ -3,6 +3,8 @@ package app.murmur.testing
 import app.murmur.core.dictation.DictationConfig
 import app.murmur.core.dictation.DictationDeps
 import app.murmur.core.dictation.DictationOrchestrator
+import app.murmur.core.dictation.InsertedSpan
+import app.murmur.core.dictation.PostInsertObserver
 import app.murmur.core.prompt.ClasspathPromptAssets
 import kotlinx.coroutines.CoroutineScope
 
@@ -33,16 +35,31 @@ class FakeWorld(
     val context: SimpleContextAssembler = SimpleContextAssembler(),
     val exits: FakeProcessExits = FakeProcessExits(),
     val renderer: FakePromptRenderer = FakePromptRenderer(),
+    val editObserver: RecordingPostInsertObserver = RecordingPostInsertObserver(),
 ) {
     fun deps() = DictationDeps(
         clock = clock, settings = settings, models = models, engines = engines, audio = audio, target = target,
         inserter = inserter, context = context, renderer = renderer, guard = guard,
         prompts = ClasspathPromptAssets(), history = history, metrics = metrics, audioStore = audioStore,
         feedback = feedback, memory = memory, unitHealth = unitHealth, navigator = navigator, permissions = permissions,
-        deliveryMetrics = SimpleDeliveryMetrics(), system = system, exits = exits,
+        deliveryMetrics = SimpleDeliveryMetrics(), system = system, exits = exits, editObserver = editObserver,
     )
 
     /** The orchestrator over this world; [errors] collects unexpected internal exceptions (tests assert it stays empty). */
     fun orchestrator(scope: CoroutineScope, config: DictationConfig = DictationConfig(), errors: MutableList<Throwable> = mutableListOf()) =
         DictationOrchestrator(deps(), scope, config, onInternalError = { errors += it })
+}
+
+class RecordingPostInsertObserver : PostInsertObserver {
+    val watched = mutableListOf<InsertedSpan>()
+    var cancels = 0
+        private set
+
+    override fun watch(span: InsertedSpan) {
+        watched += span
+    }
+
+    override fun cancel() {
+        cancels++
+    }
 }

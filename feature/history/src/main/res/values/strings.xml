@@ -35,6 +35,7 @@
     <string name="hist_all_apps">All apps</string>
     <!-- no frame: prefix of a search hit found only in the original transcript -->
     <string name="hist_match_original">Original:</string>
+    <string name="hist_match_detected_edit">Field edit: </string>
     <string name="hist_status_copied">Copied</string>
     <string name="hist_status_failed">Failed</string>
     <string name="hist_failed_nospeech">No speech detected. The recording is kept, so you can try again.</string>
@@ -51,6 +52,7 @@
     <!-- no frame: retention "Don't keep history" -->
     <string name="hist_off_title">History is off</string>
     <string name="hist_off_body">You chose “Don\'t keep history”. Text is copied and inserted, nothing is saved on this phone.</string>
+    <string name="hist_retention_off_note">History is off. Only entries kept for the dataset stay here.</string>
     <string name="hist_error_title">Couldn\'t open history</string>
     <string name="hist_error_body">Your dictations could not be read just now.</string>
     <string name="hist_retry">Retry</string>
@@ -119,4 +121,31 @@
     <string name="hist_repolish_no_model">Choose a cleanup model in Models to re-polish.</string>
     <!-- A Retry / Re-polish failure shown on the list: "Telegram: Couldn't re-polish. The text is unchanged." -->
     <string name="hist_event_app">%1$s: %2$s</string>
+    <plurals name="hist_ctx_screen_words_stored">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
+    <string name="hist_ctx_stored">What the cleanup saw</string>
+    <string name="hist_ctx_field">Field</string>
+    <string name="hist_ctx_before">Before the cursor</string>
+    <string name="hist_ctx_ocr">Screen text (OCR)</string>
+    <string name="hist_ctx_terms">Terms on screen</string>
+    <string name="hist_ctx_privacy">Privacy</string>
+    <string name="hist_ctx_prompt">Prompt version</string>
+    <string name="hist_ctx_rendered">Context block as sent</string>
+    <string name="hist_dataset_section">Dataset</string>
+    <string name="hist_dataset">Add to dataset</string>
+    <string name="hist_dataset_off_sub">Keeps this entry and uploads it once a day to the training dataset</string>
+    <string name="hist_dataset_queued">Kept · waiting for the daily upload</string>
+    <string name="hist_dataset_failed">Kept · upload failed, retries later</string>
+    <string name="hist_dataset_uploaded">Kept · uploaded %1$s</string>
+    <string name="hist_target">Expected text</string>
+    <string name="hist_target_edited">Expected text (edited)</string>
+    <string name="hist_target_detected">Expected text (detected edit)</string>
+    <string name="hist_detected_edit">Detected edit in app</string>
+    <string name="hist_edit_text">Edit text</string>
+    <string name="hist_save">Save</string>
+    <string name="hist_row_dataset_queued">Dataset</string>
+    <string name="hist_row_dataset_uploaded">Uploaded</string>
+    <string name="hist_row_dataset_failed">Upload failed</string>
 </resources>

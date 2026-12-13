@@ -10,6 +10,7 @@ import app.murmur.core.dictation.PermissionMonitor
 import app.murmur.core.model.Outcome
 import app.murmur.core.prompt.PromptAssets
 import app.murmur.core.prompt.PromptRenderer
+import app.murmur.core.store.DatasetSync
 import app.murmur.core.store.HistoryRepository
 import app.murmur.core.store.SettingsRepository
 import app.murmur.ui.design.AppInfoProvider
@@ -32,6 +33,8 @@ class SettingsDeps(
     val permissions: PermissionMonitor,
     /** Manual GitHub Releases updater ("Update" button in Settings); null in screenshot/unit tests. */
     val updater: AppUpdater? = null,
+    /** Settings > Dataset (upload key, queue, Upload now); null hides the category. */
+    val dataset: DatasetSync? = null,
 )
 
 /**

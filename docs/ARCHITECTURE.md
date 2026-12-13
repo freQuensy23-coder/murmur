@@ -767,7 +767,7 @@ used by the resolver.
 
 Tables (`data/db/.../Entities.kt`, Room schema exported to `data/db/schemas/`): `history` (one row per dictation:
 app, conversation, status, final/raw text, language, models + units, prompt version, cleanup outcome, tone, audio ref,
-timings, insert method, failure code, revision, `context_words` = a count only, ADR-043, pending_delete), `metrics`
+timings, insert method, failure code, revision, `context_words`, `context_json` and the dataset columns, ADR-094, pending_delete), `metrics`
 (numbers only, see below), `benchmark` (result JSON + `notes` JSON, schema 2), `custom_model`. Schema changes bump the
 Room version with a migration and a `SchemaMigrationTest` case (1 → 2 is an auto-migration, ADR-080). Settings: one typed DataStore document (`Settings`, section 13).
 Audio files are named by `AudioKey` (`<createdAtEpochMs>-<session>`), so a `:main` restart never overwrites an older

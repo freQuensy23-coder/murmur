@@ -108,11 +108,14 @@ internal class NodeReader(private val service: MurmurAccessibilityService) {
         val field = if (node == null && ei == null) null else {
             val inputType = FieldFacts.inputType(ei?.inputType, node?.inputType ?: 0)
             val password = FieldFacts.isPassword(node?.isPassword == true, inputType, ei?.inputType)
-            val surrounding = if (password || ei == null) null else
-                ime.connectionFor(pkg)?.getSurroundingText(BeforeCursor.MAX_CHARS, 0, 0)
-                    ?.let { BeforeCursor.fromSurrounding(it.text, it.selectionStart) }
+            val surroundingRaw = if (password || ei == null) null else
+                ime.connectionFor(pkg)?.getSurroundingText(BeforeCursor.MAX_CHARS, AfterCursor.MAX_CHARS, 0)
+            val surrounding = surroundingRaw?.let { BeforeCursor.fromSurrounding(it.text, it.selectionStart) }
+            val surroundingAfter = surroundingRaw?.let { AfterCursor.fromSurrounding(it.text, it.selectionEnd) }
             val fromNode = if (password || node == null) null else
                 BeforeCursor.fromNode(node.text, node.isShowingHintText, node.textSelectionStart)
+            val fromNodeAfter = if (password || node == null) null else
+                AfterCursor.fromNode(node.text, node.isShowingHintText, node.textSelectionEnd)
             val b = node?.let { n -> android.graphics.Rect().also { n.getBoundsInScreen(it) } }
             FieldSnapshot(
                 inputType = inputType,
@@ -122,6 +125,7 @@ internal class NodeReader(private val service: MurmurAccessibilityService) {
                 boundsInScreen = b?.let { Rect(it.left, it.top, it.right, it.bottom) },
                 isPassword = password,
                 isMultiline = FieldFacts.isMultiline(node?.isMultiLine == true, inputType),
+                afterCursor = AfterCursor.resolve(password, surroundingAfter, fromNodeAfter),
             )
         }
         val size = displaySize(target.displayId)

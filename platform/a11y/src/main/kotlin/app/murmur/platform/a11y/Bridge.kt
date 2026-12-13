@@ -3,7 +3,9 @@ package app.murmur.platform.a11y
 import android.content.Context
 import app.murmur.core.context.A11ySnapshot
 import app.murmur.core.dictation.InsertResult
+import app.murmur.core.dictation.InsertedSpan
 import app.murmur.core.dictation.Inserter
+import app.murmur.core.dictation.PostInsertObserver
 import app.murmur.core.dictation.TargetReader
 import app.murmur.core.dictation.UserInput
 import app.murmur.core.model.MurmurError
@@ -26,6 +28,12 @@ class BridgedTargetReader : TargetReader {
     override suspend fun screenshot(target: A11ySnapshot): Outcome<ScreenImage> =
         delegate()?.screenshot(target) ?: Outcome.Err(MurmurError.AccessibilityOff)
     override suspend fun current(): A11ySnapshot? = delegate()?.current()
+}
+
+class BridgedPostInsertObserver : PostInsertObserver {
+    private fun delegate() = A11yBridge.service.value?.editObserver
+    override fun watch(span: InsertedSpan) { delegate()?.watch(span) }
+    override fun cancel() { delegate()?.cancel() }
 }
 
 class BridgedInserter : Inserter {

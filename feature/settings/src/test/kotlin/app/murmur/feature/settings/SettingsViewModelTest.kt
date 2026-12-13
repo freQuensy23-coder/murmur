@@ -6,6 +6,8 @@ import app.murmur.core.store.BubbleSize
 import app.murmur.core.store.BubblePosition
 import app.murmur.core.store.BubbleVisibility
 import app.murmur.core.store.CleanupChoice
+import app.murmur.core.store.DatasetStatus
+import app.murmur.core.store.DatasetSync
 import app.murmur.core.store.Feedback
 import app.murmur.core.store.PromptOverride
 import app.murmur.core.store.RetentionPolicy
@@ -34,6 +36,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -506,5 +509,46 @@ class SettingsViewModelTest {
         } finally {
             pool.shutdown()
         }
+    }
+
+    private class FakeDatasetSync : DatasetSync {
+        val saved = mutableListOf<Pair<String, String>>()
+        var uploads = 0
+        override val status = MutableStateFlow(DatasetStatus("https://s3.yane.gay", "murmur-dataset", marked = 2, queued = 2))
+        override suspend fun setCredentials(accessKeyId: String, secret: String) {
+            saved += accessKeyId to secret
+            status.value = status.value.copy(accessKeyId = accessKeyId, hasSecret = true)
+        }
+        override suspend fun clearCredentials() { status.value = status.value.copy(accessKeyId = null, hasSecret = false) }
+        override fun uploadNow() { uploads++ }
+    }
+
+    @Test
+    fun datasetKeyIsSavedTrimmedAndUploadNowNeedsAKey() = runTest {
+        val w = SettingsFixtures.world()
+        val sync = FakeDatasetSync()
+        val vm = SettingsViewModel(w.deps.let { d -> SettingsDeps(d.settings, d.prompts, d.renderer, d.catalog, d.history, d.serviceConnected, d.tryCleanup, d.retention, d.apps, d.permissions, dataset = sync) }, CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job()), today = { w.today }, io = UnconfinedTestDispatcher(testScheduler))
+
+        vm.uploadDatasetNow()
+        assertEquals(0, sync.uploads)
+        vm.saveDatasetKey(" GKid ", "")
+        assertTrue(sync.saved.isEmpty())
+
+        vm.saveDatasetKey(" GKid ", " s3cr3t ")
+        assertEquals(listOf("GKid" to "s3cr3t"), sync.saved)
+        assertTrue(vm.dataset.value!!.hasCredentials)
+        vm.uploadDatasetNow()
+        assertEquals(1, sync.uploads)
+        assertEquals(SettingsEvent.UPLOAD_STARTED, vm.events.value)
+
+        vm.clearDatasetKey()
+        assertFalse(vm.dataset.value!!.hasCredentials)
+    }
+
+    @Test
+    fun withoutDatasetSyncTheCategoryIsHidden() = runTest {
+        val w = SettingsFixtures.world()
+        val vm = vm(w)
+        assertNull(vm.dataset.value)
     }
 }

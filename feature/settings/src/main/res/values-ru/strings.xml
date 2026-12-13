@@ -247,4 +247,31 @@
     <string name="settings_update_err_no_apk">В последнем релизе нет подходящего APK.</string>
     <string name="settings_update_err_verify">Ошибка проверки файла. Попробуйте ещё раз.</string>
     <string name="settings_update_err_install">Не удалось запустить установку. Попробуйте ещё раз.</string>
+    <string name="settings_section_dataset">Датасет</string>
+    <string name="settings_dataset_key">Ключ загрузки</string>
+    <string name="settings_dataset_key_body">Ключ только на запись в бакет датасета. Хранится зашифрованным на телефоне, в приложение не встроен.</string>
+    <string name="settings_dataset_key_id">Access key ID</string>
+    <string name="settings_dataset_key_secret">Секрет</string>
+    <string name="settings_dataset_key_remove">Удалить</string>
+    <string name="settings_dataset_key_set">Ключ %1$s</string>
+    <string name="settings_dataset_key_missing">Ключа нет: записи для датасета ждут в очереди</string>
+    <string name="settings_dataset_key_ok">Задан</string>
+    <string name="settings_dataset_key_none">Не задан</string>
+    <string name="settings_dataset_endpoint">Сервер</string>
+    <string name="settings_dataset_upload_now">Загрузить сейчас</string>
+    <string name="settings_dataset_none">В датасете нет записей. Добавьте их из истории.</string>
+    <plurals name="settings_dataset_waiting_key">
+        <item quantity="one">%d запись ждёт ключа загрузки</item>
+        <item quantity="few">%d записи ждут ключа загрузки</item>
+        <item quantity="many">%d записей ждут ключа загрузки</item>
+        <item quantity="other">%d записи ждут ключа загрузки</item>
+    </plurals>
+    <plurals name="settings_dataset_queue">
+        <item quantity="one">%1$d запись · к загрузке %2$d · ошибок %3$d</item>
+        <item quantity="few">%1$d записи · к загрузке %2$d · ошибок %3$d</item>
+        <item quantity="many">%1$d записей · к загрузке %2$d · ошибок %3$d</item>
+        <item quantity="other">%1$d записи · к загрузке %2$d · ошибок %3$d</item>
+    </plurals>
+    <string name="settings_dataset_last">Последняя загрузка %1$s</string>
+    <string name="settings_dataset_upload_started">Датасет загрузится при подключении к сети</string>
 </resources>
