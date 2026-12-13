@@ -81,3 +81,39 @@ def test_leakage_report():
     r2 = {"split": "test", "category": "context_resolution", "meta": {"entities": ["Qdrant"], "group": "b"}}
     lk = leakage([r1, r2])
     assert lk["entity_overlap_train_test"] == ["Qdrant"]
+
+
+def test_hard_term_family_groups_embedded_digit_variants_and_splits_disjoint():
+    assert TT.family("Qwen3.8 Max") == "qwen"
+    assert TT.family("Qwen3.8 27B") == "qwen"
+    assert TT.family("Qwen3.8-Flash-Next") == "qwen"
+    assert TT.family("Qwen3.8-Omni-Flash") == "qwen"
+    assert TT.family("Qwen3.5 27B") == "qwen"
+    assert TT.family("LFM2.5-1.2B") == TT.family("LFM3-VL") == "lfm"
+    assert TT.family("GPT-6.2 Sol") == "gpt"
+    assert TT.family("Q4_0") == TT.family("Q5_K_M") == TT.family("Q6_K") == TT.family("Q8_0") == "q"
+    assert TT.family("IQ2_XXS") == TT.family("IQ4_XS") == "iq"
+
+    fams = {sp: {TT.family(t.text) for t in TT.hard_pool(sp)} for sp in ("train", "dev", "test")}
+    assert not (fams["train"] & fams["dev"])
+    assert not (fams["train"] & fams["test"])
+    assert not (fams["dev"] & fams["test"])
+    assert {t.text for t in TT.hard_terms() if t.text.startswith("Qwen3.")} <= {t.text for t in TT.hard_pool("test")}
+
+    try:
+        S.set_profile("hard")
+        p = S.plan(120, 40, 40, seed=7)
+    finally:
+        S.set_profile("v2")
+    held_terms = {t.text for t in TT.hard_pool("dev")} | {t.text for t in TT.hard_pool("test")}
+    held_fams = fams["dev"] | fams["test"]
+    train_terms = {t.text for t in TT.hard_pool("train")}
+    for sc in p:
+        if sc["split"] == "train":
+            shown = {t["text"] for t in sc["spoken_terms"]} | set(sc["distractors"]) | set(sc["screen_terms"])
+            assert not (shown & held_terms)
+            assert not ({TT.family(x) for x in shown} & held_fams)
+        else:
+            for t in sc["spoken_terms"]:
+                assert t["text"] not in train_terms
+                assert TT.family(t["text"]) not in fams["train"]

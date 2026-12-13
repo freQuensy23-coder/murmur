@@ -121,7 +121,7 @@ $S 'mkdir -p /workspace/logs && cd /workspace/murmur && bash ml/pod/bootstrap.sh
 # 3. the matrix + finalist evals, detached in tmux (~1.7-2.4 h; budget guard inside: the scripts end by
 #    4 h - 15 min at the latest, BUDGET_TAIL_S, so steps 4 and 5 always fit inside the 4 h cap)
 $S "tmux new -d -s murmur 'cd /workspace/murmur && STAGES=\"bootstrap train eval\" bash ml/pod/run_all.sh \
-    >>/workspace/logs/run_all.log 2>&1; echo EXIT $? >>/workspace/logs/run_all.log'"
+    >>/workspace/logs/run_all.log 2>&1; echo EXIT \$? >>/workspace/logs/run_all.log'"
 #    poll every ~5 min (short, non-blocking; the 15 min tail covers one poll interval + sync + stop):
 $S 'tail -3 /workspace/logs/pod.log; cat /workspace/logs/anchor.jsonl /workspace/logs/runs.jsonl 2>/dev/null; grep EXIT /workspace/logs/run_all.log'
 
@@ -572,11 +572,11 @@ Dataset v3 extends the v2 synthetic set with a family-split hard-terms slice (`d
 
 | Split file (`s3://murmur-ml/v3/dataset_v3/`) | Rows | Slice breakdown | Zstd size | Uncompressed |
 |---|---:|---|---:|---:|
-| `train.jsonl.zst` | 4,043 | 2,988 `v2base` + 1,055 `hard` | 1.45 MB | 14.78 MB |
+| `train.jsonl.zst` | 3,855 | 2,986 `v2base` + 869 `hard` | 1.38 MB | 14.00 MB |
 | `dev.jsonl.zst` | 417 | 300 `v2base` + 117 `hard` | 0.17 MB | 1.49 MB |
 | `test.jsonl.zst` | 297 | 297 `v2base` (general) | 0.12 MB | 1.02 MB |
 | `hard_test.jsonl.zst` | 199 | 199 `hard` (unseen-family hard terms) | 0.09 MB | 0.82 MB |
-| `manifest.json` | — | exact `sha256`, per-category/lang/ASR counts, provenance | 7.9 KB | 7.9 KB |
+| `manifest.json` | — | exact `sha256`, per-category/lang/ASR counts, provenance | 8.2 KB | 8.2 KB |
 
 Pull and verify directly onto the GPU pod (or dev server staging dir) from Garage S3 without printing secrets:
 
@@ -619,8 +619,8 @@ PY
 
 ### 6.2 LoRA training commands on 1x RTX 5090 (32 GB)
 
-At 4,043 train rows (+34.8 % over v2's 3,000), effective batch 16 yields **~253 optimizer steps/epoch** (~759 steps
-for 3 epochs, ~1.51M real tokens/epoch for Qwen3.5 and ~1.56M for LFM3). All three target models use LoRA
+At 3,855 train rows (+28.5 % over v2's 3,000), effective batch 16 yields **~241 optimizer steps/epoch** (~723 steps
+for 3 epochs, ~1.44M real tokens/epoch for Qwen3.5 and ~1.49M for LFM3). All three target models use LoRA
 `r=16, alpha=32, dropout=0.05, target_modules=all-linear, lr=2e-4, cosine, warmup=0.05, bf16`, trained with
 `prompts/system/finetuned.v2.md` (+ 5 % `default.v1` robustness mix and 15 % preference blocks).
 
@@ -644,10 +644,16 @@ PHASE_A="lfm3-r16" PHASE_B="q08-lora q2-lora" bash ml/pod/train_matrix.sh
 # bash ml/pod/run_one.sh q08-lora
 # bash ml/pod/run_one.sh lfm3-r16
 
-# 3. Evaluate every finalist Q4_0 on test + dedicated hard_test + test.v2
+# 3. Evaluate every finalist Q4_0 on test + dedicated hard_test + test.v2 (CPU greedy --ngl 0, matching §6.4 and §0;
+#    can run on pod CPU or on the dev server after syncing GGUFs and stopping the pod)
 for run in lfm3-r16 q08-lora q2-lora; do
   g=$(ls "$MURMUR_RUNS/$run/gguf/"*-Q4_0.gguf | head -1)
-  "$VENV_TRAIN/bin/python" -m ml.eval.run_eval     --model "$g"     --data "$MURMUR_DATA/test.jsonl" "$MURMUR_DATA/hard_test.jsonl" prompts/eval/sets/test.v2.jsonl     --out "$MURMUR_RUNS/$run/eval/Q4_0-test-v3"     --system finetuned.v2 --label "$run Q4_0 v3"     --llama-bin "$MURMUR_LLAMA_BIN" --ngl 99
+  "$VENV_TRAIN/bin/python" -m ml.eval.run_eval \
+    --model "$g" \
+    --data "$MURMUR_DATA/test.jsonl" "$MURMUR_DATA/hard_test.jsonl" prompts/eval/sets/test.v2.jsonl \
+    --out "$MURMUR_RUNS/$run/eval/Q4_0-test-v3" \
+    --system finetuned.v2 --label "$run Q4_0 v3" \
+    --llama-bin "$MURMUR_LLAMA_BIN" --ngl 0
 done
 ```
 
@@ -657,17 +663,17 @@ the general `GATES` scores.
 
 ### 6.3 Estimated GPU-hours and cost (1x RTX 5090, 32 GB) [A]
 
-Estimates scale Section 2's 20 %-MFU projections by the v3 train size ratio (`4,043 / 3,000 = 1.35x`):
+Estimates scale Section 2's 20 %-MFU projections by the v3 train size ratio (`3,855 / 3,000 = 1.29x`):
 
 | Stage / Run | Effective steps (3 ep) | Train time | Merge + GGUF + Parity + Dev eval | Stage total |
 |---|---:|---:|---:|---:|
 | Pod bootstrap + pinned weights + kernel smoke | — | — | 14 min | ~0.23 h |
-| `lfm3-r16` (`LiquidAI/LFM3-1.7B`, LoRA r16) | 759 | ~16 min | ~9 min | ~0.42 h |
-| `q08-lora` (`Qwen/Qwen3.5-0.8B`, LoRA r16, `fla`) | 759 | ~10 min | ~7 min | ~0.28 h |
-| `q2-lora` (`Qwen/Qwen3.5-2B`, LoRA r16, `fla`) | 759 | ~21 min | ~10 min | ~0.52 h |
-| Finalist Q4_0 evals (`test` + `hard_test` + `test.v2`, 3 models) | — | — | ~25 min | ~0.42 h |
-| **Core 3-model total** | — | — | — | **~1.9–2.4 GPU-h** |
-| Optional LFM3 sweep (`r64`, `lr=5e-4`, `e5`) if anchor misses a gate | +759..1,265 each | +45–60 min | +25 min | **~3.1–3.5 GPU-h** |
+| `lfm3-r16` (`LiquidAI/LFM3-1.7B`, LoRA r16) | 723 | ~15 min | ~9 min | ~0.40 h |
+| `q08-lora` (`Qwen/Qwen3.5-0.8B`, LoRA r16, `fla`) | 723 | ~10 min | ~7 min | ~0.28 h |
+| `q2-lora` (`Qwen/Qwen3.5-2B`, LoRA r16, `fla`) | 723 | ~20 min | ~10 min | ~0.50 h |
+| Finalist Q4_0 CPU ship-gate evals (`--ngl 0`, 3 models; run on dev server CPU after stopping pod, or pod CPU) | — | — | ~1–2 h CPU (0 GPU-h if run off-pod) | ~0.0–0.4 h GPU |
+| **Core 3-model total** | — | — | — | **~1.4–2.0 GPU-h** |
+| Optional LFM3 sweep (`r64`, `lr=5e-4`, `e5`) if anchor misses a gate | +723..1,205 each | +45–60 min | +25 min | **~2.6–3.2 GPU-h** |
 
 - **Estimated RunPod RTX 5090 cost** (at US$0.69–$0.95 / GPU-hour on-demand): **~$1.30–$2.30** for the core
   3-model run (**~$2.20–$3.40** with the optional LFM3 sweep), well inside the 4-hour hard cap.

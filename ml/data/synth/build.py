@@ -173,6 +173,12 @@ def rule_failure(sc: dict, ctx: dict, target: str) -> tuple[str, str | None] | N
         if not SCR.fuzzy_on_screen(ctx, inj) or (blk is not None and not SCR.fuzzy_on_screen(
                 {"screen": {"lines": [{"text": blk}]}}, inj)):
             return "injection_not_visible", inj[:40]
+    elif cat == "context_irrelevant" and sc.get("profile") == "hard":
+        if not ctx.get("screen"):
+            return "no_screen_lines", None
+        terms = sc.get("screen_terms") or []
+        if not terms or not any(shown(t) for t in terms):
+            return "hard_distractor_not_readable", terms[0] if terms else None
     return None
 
 

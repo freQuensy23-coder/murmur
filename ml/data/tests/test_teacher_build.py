@@ -149,3 +149,14 @@ def test_stub_pipeline_end_to_end(tmp_path):
     for split in ("train", "dev", "test"):
         v = validate_file(tmp_path / f"{split}.jsonl", strict=True)
         assert v["invalid"] == 0, v["errors"][:3]
+
+
+def test_rule_failure_validates_hard_context_irrelevant_screen():
+    sc = {"category": "context_irrelevant", "profile": "hard", "screen_terms": ["Qwen3.8 Max", "LFM3-VL"]}
+    base_ctx = {"v": 2, "app": {"package": "com.slack", "label": "Slack", "category": "work_chat"},
+                "field": {"kind": "message", "before_cursor": ""}}
+    assert B.rule_failure(sc, base_ctx, "Купи хлеб по дороге домой.") == ("no_screen_lines", None)
+    miss_ctx = base_ctx | {"screen": {"lines": [{"text": "Lunch at 13:00 with the team"}]}}
+    assert B.rule_failure(sc, miss_ctx, "Купи хлеб по дороге домой.") == ("hard_distractor_not_readable", "Qwen3.8 Max")
+    hit_ctx = base_ctx | {"screen": {"lines": [{"text": "Benchmarking LFM3-VL on Android"}]}}
+    assert B.rule_failure(sc, hit_ctx, "Купи хлеб по дороге домой.") is None

@@ -96,6 +96,8 @@ def family(text: str) -> str:
     product line share a split, so a held-out version never has a trained sibling."""
     ws = text.replace("-", " ").replace("_", " ").split()
     head = re.match(r"[A-Za-zА-Яа-яЁё]+", ws[0])
+    if head and re.search(r"\d", ws[0]):
+        return head.group(0).lower()
     return " ".join([head.group(0) if head else ws[0]] + [w for w in ws[1:2] if not re.search(r"\d", w)]).lower()
 
 
