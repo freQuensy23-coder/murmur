@@ -127,6 +127,9 @@ BUILTIN_LANGS = {"whisper": ("ru", "en", "mixed"), "parakeet_v3": ("ru", "en", "
                  "nemotron_3_5": ("ru", "en", "mixed"), "gigaam_v3_e2e": ("ru", "mixed"), "t_one": ("ru",),
                  "qwen3_asr": ("ru", "en", "mixed")}
 RU_ONLY_HINTS = ("gigaam", "t-one", "t_one")
+# the app's default Russian recogniser (gigaam-v3-e2e-rnnt) and its CTC sibling: their measured output style
+# (punctuation, casing, digits, term spellings) gets a fixed share of Russian and mixed transcripts
+GIGAAM_SHARE = (("gigaam-v3-e2e-rnnt", 0.40), ("gigaam-v3-e2e-ctc", 0.10))
 
 
 class Channel:
@@ -219,6 +222,13 @@ class Channel:
             hit = [m for m in ms if prefer in m]
             if hit:
                 return hit[0]
+        if lang in ("ru", "mixed"):
+            u = r.random()
+            for hint, share in GIGAAM_SHARE:
+                hit = [m for m in ms if hint in m]
+                if hit and u < share:
+                    return hit[0]
+                u -= share
         return r.choice(ms)
 
     def _digit_rate(self, model: str) -> float:

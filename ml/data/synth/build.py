@@ -295,7 +295,8 @@ def garble_form(term: dict, lang: str, channel: Channel, model: str, prev_word: 
 
         def ok(h: str) -> bool:
             if want_lat:
-                return _has_lat(h) and not T.is_cyr(h) and not _term_garble_implausible(text, h, hb)
+                return _has_lat(h) and (not T.is_cyr(h) or bool(re.search(r"\d", text))) \
+                    and not _term_garble_implausible(text, h, hb)
             return T.is_cyr(h) and not _has_lat(h)
         for src, forms in (("mined", own), ("mined_other", other)):
             fs = [(h, c) for h, c in forms if ok(h)]
@@ -363,6 +364,16 @@ def plausible_garble(form: str, term: str) -> bool:
     'push notification' or 'кубер' for Kubernetes no (restoring those would teach the model to add words)."""
     if re.fullmatch(r"[A-Z0-9/]{2,6}", term):  # acronyms are spelled letter by letter: 'си ви и' for CVE
         return len(form.split()) >= len(re.sub(r"\W", "", term)) - 1 or len(form) >= 3
+    if re.search(r"\d", term):  # versions: letters must sound alike, the numbers are heard as digits or words
+        tl = re.sub(r"[\d._]+", " ", term)
+        fl = " ".join(w for w in re.sub(r"[\d.,]+", " ", form).split() if not T.numbers_in(w)
+                      and T.norm_word(w) not in ("и", "точка", "point", "dot"))
+        if not T.phonetic_key(tl):
+            return len(form) >= 2
+        if not T.phonetic_key(fl):
+            return False
+        kf, kt = T.phonetic_key(fl), T.phonetic_key(tl)
+        return len(kf) >= 0.5 * len(kt) and T.similarity(kf, kt) >= 0.3
     kf, kt = T.phonetic_key(form), T.phonetic_key(term)
     return len(kf) >= 0.6 * len(kt) and T.similarity(kf, kt) >= 0.35
 

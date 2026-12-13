@@ -195,6 +195,9 @@ def main(argv=None) -> int:
                "fired": sum(n for k, n in reasons.items() if k not in ("ok", "repaired")), "reasons": reasons,
                "note": "judge scores are copied only where the guard left the raw output unchanged"}
     report = {"info": info, "summary": summ, "gates": g, "guarded": guarded}
+    if any(str(d).endswith("hard_test.jsonl") or "hard" in Path(str(d)).name for d in a.data):
+        report["hard_term_gates"] = gates.evaluate_hard_terms(summ)
+        report["guarded"]["hard_term_gates"] = gates.evaluate_hard_terms(gsumm)
     report["baseline"] = baseline.compare(report)
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     (out / "report.md").write_text(to_markdown(report), encoding="utf-8")

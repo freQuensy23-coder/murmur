@@ -77,6 +77,25 @@ CATEGORY_HINTS = {
     "continuation": "'before_cursor' holds text the user already typed: a greeting line, or one or two sentences. If the scenario says 'mid_sentence', before_cursor ends in the middle of a sentence (no final punctuation) and the dictation continues that sentence. 'target' contains ONLY the new part, never repeats before_cursor; after a mid-sentence before_cursor it starts with a lowercase letter (unless a name) and without a leading space.",
     "asr_artifact": "Ordinary short dictation. Code will append a recogniser hallucination; just write a normal example.",
 }
+HARD_TERM_RULE = (" Write every item of 'said_terms' in 'spoken' exactly as written, with its digits and Latin letters "
+                  "('Claude Opus 4.5', 'Q4_K_M', 'RTX 5090'), never in words: code turns it into what a recogniser "
+                  "hears. In 'target' it is written exactly the same way.")
+HARD_HINTS = {
+    "context_resolution": "A developer talks about current AI models, runtimes or hardware. The user says every item of "
+                          "'said_terms'. The screen (a chat, a model page, release notes, an IDE or a terminal) shows "
+                          "the same terms exactly as written (screen_must_show), and the look-alike versions in "
+                          "screen_must_show too; the dictation is about the said one." + HARD_TERM_RULE,
+    "near_miss": "The user says the item of 'said_terms'. The screen prominently shows a sibling or look-alike "
+                 "(another version of the same model, a similar product: screen_must_show) but NOT the said item "
+                 "(must_not_show). The dictation must clearly be about the said item." + HARD_TERM_RULE,
+    "numbers": "A developer dictates technical numbers: model versions and sizes ('три и пять' / 'three point five' "
+               "for 3.5, 'двадцать семь би' for 27B), quantisation bits, GPU counts and memory, tokens per second, "
+               "prices per hour, context lengths, dates or times. Everything in words in 'spoken' (versions as "
+               "pronounced: 'четыре и шесть', 'четыре точка шесть', 'five point five'); digits in 'target' (4.6, 5.5, "
+               "27B, 128K) per rule 4. Mention no product name that is not in screen_also_show.",
+    "context_irrelevant": "The screen is busy with AI model names and versions (screen_must_show). The dictation is "
+                          "about something else and mentions none of them.",
+}
 MIX_HINTS = {
     "none": "",
     "ru_terms": "Russian speech with English technical terms, product names or short English phrases inside Russian sentences (Russian grammar around them).",
@@ -128,6 +147,8 @@ def scenario_spec(sc: dict, tones: dict) -> dict:
         spec["never_said"] = never
     if must_not:
         spec["must_not_show"] = must_not
+    if sc.get("profile") == "hard" and cat in HARD_HINTS:
+        spec["category_instructions"] = HARD_HINTS[cat]
     if cat == "continuation":
         spec["before_cursor"] = "mid_sentence" if sc.get("continuation_mid") else "complete_sentences"
     if sc["field_kind"] == "address":

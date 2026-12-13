@@ -27,6 +27,7 @@ import email.utils
 import json
 import os
 import random
+import re
 import sys
 import threading
 import time
@@ -157,7 +158,8 @@ class OpenAITeacher:
     def __init__(self, cfg: TeacherConfig, gate: Gate | None = None):
         self.cfg = cfg
         self.gate = gate or Gate(cfg.max_requests)
-        self.name = f"{cfg.api}:{cfg.model}"
+        acc = re.search(r"/acc/([\w-]+)/", cfg.base_url + "/")
+        self.name = f"{cfg.api}:{cfg.model}" + (f"@{acc.group(1)}" if acc else "")
 
     def _post(self, path: str, body: dict) -> dict:
         self.gate.acquire()

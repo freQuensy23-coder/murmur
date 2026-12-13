@@ -253,7 +253,7 @@ def run(a) -> dict:
             else:
                 recs.append(rec)
     if a.limit:  # noise_only is code-made: keep it proportional in a limited run
-        n_no = max(1, round(len(recs) * S.CATEGORY_TARGETS["noise_only"] / 3000))
+        n_no = max(1, round(len(recs) * S.CATEGORY_TARGETS["noise_only"] / 3000)) if a.profile == "v2" else 0
         no = [r for r in recs if r["category"] == "noise_only"][:n_no]
         recs = [r for r in recs if r["category"] != "noise_only"] + no
     recs, dups = F.dedup(recs)
@@ -537,7 +537,10 @@ def main(argv=None) -> int:
                     "(category, split); job ids unchanged")
     ap.add_argument("--ctx-cache", default=None, help="directory caching render + OCR results per render spec "
                     "(rebuilds that change only the channel or the filters skip render + OCR)")
+    ap.add_argument("--profile", default="v2", choices=["v2", "hard"],
+                    help="hard = the v3 hard-terms slice (terms_v3.jsonl, sampler.HARD_TARGETS)")
     a = ap.parse_args(argv)
+    S.set_profile(a.profile)
     if a.ctx_cache:
         import os
         os.environ["MURMUR_CTX_CACHE"] = str(Path(a.ctx_cache).resolve())
