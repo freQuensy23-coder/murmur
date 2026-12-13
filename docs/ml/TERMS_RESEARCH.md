@@ -13,7 +13,7 @@ We curated 189 raw terms (`lexicon_raw.json`) across 13 families covering fronti
 To prevent train/test memorisation across sibling versions (e.g., training on `Claude Sonnet 4.5` and testing on `Claude Sonnet 4.6`), `ml/data/synth/terms.py:family()` hashes each term by its product-line prefix (`HARD_SALT = "murmur-terms-v3c"`, target 70 / 12 / 18 %):
 
 - Active Latin hard terms (`hard_terms()`): **174** across 5 categories (`model_names`: 90, `ai_ml_jargon`: 32, `hardware`: 19, `cloud_services`: 17, `ai_tools`: 16).
-- Family-level split counts: **121 train** (89 families), **21 dev** (17 families), **32 test** (20 families). Every hard term has `well_known = False`: the cleanup model must never restore it unless supported by on-screen OCR context.
+- Family-level split counts: **115 train** (83 families), **25 dev** (18 families), **34 test** (19 families). Every hard term has `well_known = False`: the cleanup model must never restore it unless supported by on-screen OCR context.
 
 ### 1.2 Probe sentences, TTS synthesis, and ASR matrix
 
@@ -65,7 +65,7 @@ All 13 families from `/home/private/data/murmur-ml/research/families.json` and s
 
 ## 3. GigaAM v3 e2e (`e2e_rnnt` and `e2e_ctc`) — Priority Russian ASR Analysis
 
-Murmur ships `gigaam-v3-e2e-rnnt@onnx-int8` (`ai-sage/GigaAM-v3`) as the default Russian ASR, with `gigaam-v3-e2e-ctc@onnx-int8` as its CTC sibling. In dataset v3 (`ml/data/synth/channel.py:GIGAAM_SHARE`), **50% of all `ru` and `mixed` transcripts** are drawn from these two profiles (**40% `e2e-rnnt`**, **10% `e2e-ctc`**).
+Murmur ships `gigaam-v3-e2e-rnnt@onnx-int8` (`ai-sage/GigaAM-v3`) as the default Russian ASR, with `gigaam-v3-e2e-ctc@onnx-int8` as its CTC sibling. In dataset v3 (`ml/data/synth/channel.py:GIGAAM_SHARE`), **50% of GigaAM-eligible `ru` and `mixed` (`ru_terms`, excluding full-English `switch` clauses) transcripts** are drawn from these two profiles (**40% `e2e-rnnt`**, **10% `e2e-ctc`**).
 
 Both models ran on all 1,448 `ru`+`mixed` clips (Supertonic 3 + Piper ru); after R1–R6 filtering, **715 primary rows** each (**290 `ru`**, **425 `mixed`**; 1,413 annotated term occurrences each, 10,545 reference words) were mined.
 

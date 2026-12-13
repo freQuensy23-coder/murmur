@@ -95,3 +95,13 @@ def to_markdown(g: dict) -> str:
             t = "" if r["threshold"] is None else f"{r['op']} {r['threshold']:.4g}"
             lines.append(f"| {scope} | {r['gate']} | {v} | {t} | {r['n']} | {r['status']} |")
     return "\n".join(lines)
+
+
+def hard_terms_to_markdown(g: dict) -> str:
+    lines = [f"**Hard-term gates: {g['verdict']}**", "",
+             "| gate | value | threshold | n | status |", "|---|---:|---:|---:|---|"]
+    for r in g["gates"]:
+        v = "" if r["value"] is None else f"{r['value']:.4g}"
+        t = "" if r["threshold"] is None else f"{r['op']} {r['threshold']:.4g}"
+        lines.append(f"| {r['gate']} | {v} | {t} | {r['n']} | {r['status']} |")
+    return "\n".join(lines)

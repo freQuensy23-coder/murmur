@@ -169,7 +169,19 @@ def test_hard_term_gates_scoped_to_hard_test_rows(tmp_path):
         g = {r["gate"]: r for r in container["gates"]}["Hard-term accuracy"]
         assert g["n"] == 20 and g["value"] == 1.0 and g["status"] == "PASS"
 
+    for container in (rep_pass["gates"], rep_pass["guarded"]["gates"]):
+        g = {r["gate"]: r for r in container["scopes"]["overall"]}["Entity recall"]
+        assert g["n"] == 20 and g["value"] == 0.0 and g["status"] == "FAIL"
+    md_pass = (tmp_path / "hard_pass_gen_fail" / "report.md").read_text(encoding="utf-8")
+    assert md_pass.count("**Hard-term gates:") == 2
+    assert "| Hard-term accuracy | 1 | >= 0.85 | 20 | PASS |" in md_pass
+
     rep_fail = run_case("hard_fail_gen_pass", gen_ok=True, hard_ok=False)
     for container in (rep_fail["hard_term_gates"], rep_fail["guarded"]["hard_term_gates"]):
         g = {r["gate"]: r for r in container["gates"]}["Hard-term accuracy"]
         assert g["n"] == 20 and g["value"] == 0.0 and g["status"] == "FAIL"
+    for container in (rep_fail["gates"], rep_fail["guarded"]["gates"]):
+        g = {r["gate"]: r for r in container["scopes"]["overall"]}["Entity recall"]
+        assert g["n"] == 20 and g["value"] == 1.0 and g["status"] == "PASS"
+    md_fail = (tmp_path / "hard_fail_gen_pass" / "report.md").read_text(encoding="utf-8")
+    assert md_fail.count("**Hard-term gates: FAIL**") == 2

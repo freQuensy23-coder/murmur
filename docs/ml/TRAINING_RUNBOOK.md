@@ -564,8 +564,8 @@ runs on the real data shape, file names and set breakdown, not the recipe.
 ## 6. Dataset v3 Addendum (2026-12-12) — S3 Pull, LoRA Matrix, Quality Gates & Compact Retention
 
 Dataset v3 extends the v2 synthetic set with a family-split hard-terms slice (`docs/ml/TERMS_RESEARCH.md`,
-`ml/roundtrip/probe/terms_v3.jsonl`, 10 real ONNX ASR models, 50 % `gigaam-v3-e2e-rnnt`/`ctc` share on `ru` +
-`mixed` speech, 100 % real OCR via `ml.screens.build_ctx`). All durable artifacts live in Garage S3 bucket
+`ml/roundtrip/probe/terms_v3.jsonl`, 10 real ONNX ASR models, 50 % `gigaam-v3-e2e-rnnt`/`ctc` weight on GigaAM-eligible `ru` +
+`mixed` (`ru_terms`) speech, 100 % real OCR via `ml.screens.build_ctx`). All durable artifacts live in Garage S3 bucket
 `murmur-ml` under `v3/` (`https://s3.yane.gay`, path-style, region `garage`).
 
 ### 6.1 Dataset v3 composition & S3 pull
