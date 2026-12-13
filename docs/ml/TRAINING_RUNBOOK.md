@@ -1,4 +1,4 @@
-# Murmur — training, export and evaluation runbook (PLAN_V2)
+# Murmur — training, export and evaluation runbook (PLAN_V2 / Dataset v3)
 
 Date: 2026-11-18, review fixes 2026-11-19, turnkey pod plan on the final data 2026-11-20, second review fixes
 2026-11-20 (divergence stop, budget tail, llama.cpp kernel smoke test, pinned base revisions; numbers from the current final),
@@ -561,3 +561,154 @@ runs on the real data shape, file names and set breakdown, not the recipe.
 * LFM3 licence: fine-tunes inherit the US$10M revenue threshold — owner decision before shipping an LFM3 fine-tune.
 * Python on the dev server can hang connecting to huggingface.co (IPv6 first, no fallback); `bootstrap.sh`
   checks this on the pod and prefers IPv4 via `/etc/gai.conf` if needed.
+## 6. Dataset v3 Addendum (2026-12-12) — S3 Pull, LoRA Matrix, Quality Gates & Compact Retention
+
+Dataset v3 extends the v2 synthetic set with a family-split hard-terms slice (`docs/ml/TERMS_RESEARCH.md`,
+`ml/roundtrip/probe/terms_v3.jsonl`, 10 real ONNX ASR models, 50 % `gigaam-v3-e2e-rnnt`/`ctc` weight on GigaAM-eligible `ru` +
+`mixed` (`ru_terms`) speech, 100 % real OCR via `ml.screens.build_ctx`). All durable artifacts live in Garage S3 bucket
+`murmur-ml` under `v3/` (`https://s3.yane.gay`, path-style, region `garage`).
+
+### 6.1 Dataset v3 composition & S3 pull
+
+| Split file (`s3://murmur-ml/v3/dataset_v3/`) | Rows | Slice breakdown | Zstd size | Uncompressed |
+|---|---:|---|---:|---:|
+| `train.jsonl.zst` | 3,855 | 2,986 `v2base` + 869 `hard` | 1.38 MB | 14.00 MB |
+| `dev.jsonl.zst` | 417 | 300 `v2base` + 117 `hard` | 0.17 MB | 1.49 MB |
+| `test.jsonl.zst` | 297 | 297 `v2base` (general) | 0.12 MB | 1.02 MB |
+| `hard_test.jsonl.zst` | 199 | 199 `hard` (unseen-family hard terms) | 0.09 MB | 0.82 MB |
+| `manifest.json` | — | exact `sha256`, per-category/lang/ASR counts, provenance | 8.2 KB | 8.2 KB |
+
+Pull and verify directly onto the GPU pod (or dev server staging dir) from Garage S3 without printing secrets:
+
+```bash
+# On the pod (after copying garage-server.env with chmod 600, or exporting AWS_* from it):
+set -a && source /root/.secrets/garage-server.env && set +a
+export MURMUR_DATA=/workspace/data_v3
+mkdir -p "$MURMUR_DATA"
+
+python3 - << 'PY'
+import hashlib, json, os
+from pathlib import Path
+import boto3, zstandard as zstd
+from botocore.config import Config
+
+dst = Path(os.environ["MURMUR_DATA"])
+s3 = boto3.client(
+    "s3",
+    endpoint_url=os.environ.get("AWS_ENDPOINT_URL", "https://s3.yane.gay"),
+    region_name=os.environ.get("AWS_DEFAULT_REGION", "garage"),
+    aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+    aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+    config=Config(s3={"addressing_style": "path"}),
+)
+s3.download_file("murmur-ml", "v3/dataset_v3/manifest.json", str(dst / "manifest.json"))
+manifest = json.loads((dst / "manifest.json").read_text(encoding="utf-8"))
+dctx = zstd.ZstdDecompressor()
+for fn, meta in manifest["files"].items():
+    zpath = dst / fn
+    s3.download_file("murmur-ml", f"v3/dataset_v3/{fn}", str(zpath))
+    zbytes = zpath.read_bytes()
+    assert hashlib.sha256(zbytes).hexdigest() == meta["sha256_zst"], f"sha256 mismatch: {fn}"
+    raw = dctx.decompress(zbytes)
+    assert hashlib.sha256(raw).hexdigest() == meta["sha256_jsonl"], f"jsonl sha256 mismatch: {fn}"
+    (dst / fn.removesuffix(".zst")).write_bytes(raw)
+    zpath.unlink()
+print("Dataset v3 verified:", manifest["total_rows"], "rows in", dst)
+PY
+```
+
+### 6.2 LoRA training commands on 1x RTX 5090 (32 GB)
+
+At 3,855 train rows (+28.5 % over v2's 3,000), effective batch 16 yields **~241 optimizer steps/epoch** (~723 steps
+for 3 epochs, ~1.44M real tokens/epoch for Qwen3.5 and ~1.49M for LFM3). All three target models use LoRA
+`r=16, alpha=32, dropout=0.05, target_modules=all-linear, lr=2e-4, cosine, warmup=0.05, bf16`, trained with
+`prompts/system/finetuned.v2.md` (+ 5 % `default.v1` robustness mix and 15 % preference blocks).
+
+Run all three models sequentially on one RTX 5090 (do NOT run training on the dev server):
+
+```bash
+# 1. Bootstrap pod once (~14 min: driver >= 580, venv, fla sm_120 check, llama.cpp b12503 CUDA smoke, pinned bases)
+bash ml/pod/bootstrap.sh
+
+# 2. Train + merge + export Q4_0 + BF16/HF parity + dev eval for all three v3 target models
+export MURMUR_DATA=/workspace/data_v3
+export MURMUR_RUNS=/workspace/runs_v3
+export EVAL_DEV="$MURMUR_DATA/dev.jsonl prompts/eval/sets/dev.v2.jsonl"
+export EVAL_TEST="$MURMUR_DATA/test.jsonl $MURMUR_DATA/hard_test.jsonl prompts/eval/sets/test.v2.jsonl"
+
+# Core 3-model v3 LoRA run (LFM3-1.7B, Qwen3.5-0.8B, Qwen3.5-2B)
+PHASE_A="lfm3-r16" PHASE_B="q08-lora q2-lora" bash ml/pod/train_matrix.sh
+
+# Optional: also run a targeted single-model command directly
+# bash ml/pod/run_one.sh q2-lora
+# bash ml/pod/run_one.sh q08-lora
+# bash ml/pod/run_one.sh lfm3-r16
+
+# 3. Evaluate every finalist Q4_0 on test + dedicated hard_test + test.v2 (CPU greedy --ngl 0, matching §6.4 and §0;
+#    can run on pod CPU or on the dev server after syncing GGUFs and stopping the pod)
+for run in lfm3-r16 q08-lora q2-lora; do
+  g=$(ls "$MURMUR_RUNS/$run/gguf/"*-Q4_0.gguf | head -1)
+  "$VENV_TRAIN/bin/python" -m ml.eval.run_eval \
+    --model "$g" \
+    --data "$MURMUR_DATA/test.jsonl" "$MURMUR_DATA/hard_test.jsonl" prompts/eval/sets/test.v2.jsonl \
+    --out "$MURMUR_RUNS/$run/eval/Q4_0-test-v3" \
+    --system finetuned.v2 --label "$run Q4_0 v3" \
+    --llama-bin "$MURMUR_LLAMA_BIN" --ngl 0
+done
+```
+
+Passing `hard_test.jsonl` in `--data` automatically activates `ml/eval/gates.py:evaluate_hard_terms()` inside
+`ml/eval/run_eval.py` and writes `hard_term_gates` (both raw and guarded) to `report.json` without contaminating
+the general `GATES` scores.
+
+### 6.3 Estimated GPU-hours and cost (1x RTX 5090, 32 GB) [A]
+
+Estimates scale Section 2's 20 %-MFU projections by the v3 train size ratio (`3,855 / 3,000 = 1.29x`):
+
+| Stage / Run | Effective steps (3 ep) | Train time | Merge + GGUF + Parity + Dev eval | Stage total |
+|---|---:|---:|---:|---:|
+| Pod bootstrap + pinned weights + kernel smoke | — | — | 14 min | ~0.23 h |
+| `lfm3-r16` (`LiquidAI/LFM3-1.7B`, LoRA r16) | 723 | ~15 min | ~9 min | ~0.40 h |
+| `q08-lora` (`Qwen/Qwen3.5-0.8B`, LoRA r16, `fla`) | 723 | ~10 min | ~7 min | ~0.28 h |
+| `q2-lora` (`Qwen/Qwen3.5-2B`, LoRA r16, `fla`) | 723 | ~20 min | ~10 min | ~0.50 h |
+| Finalist Q4_0 CPU ship-gate evals (`--ngl 0`, 3 models; run on dev server CPU after stopping pod, or pod CPU) | — | — | ~1–2 h CPU (0 GPU-h if run off-pod) | ~0.0–0.4 h GPU |
+| **Core 3-model total** | — | — | — | **~1.4–2.0 GPU-h** |
+| Optional LFM3 sweep (`r64`, `lr=5e-4`, `e5`) if anchor misses a gate | +723..1,205 each | +45–60 min | +25 min | **~2.6–3.2 GPU-h** |
+
+- **Estimated RunPod RTX 5090 cost** (at US$0.69–$0.95 / GPU-hour on-demand): **~$1.30–$2.30** for the core
+  3-model run (**~$2.20–$3.40** with the optional LFM3 sweep), well inside the 4-hour hard cap.
+- Always stop/terminate the pod immediately after syncing compact artifacts to S3 / dev server.
+
+### 6.4 Ship quality gates (v3)
+
+A candidate Q4_0 GGUF must pass **both** the general `GATES` (evaluated on `test.jsonl` + `prompts/eval/sets/test.v2.jsonl`,
+CPU `llama.cpp b12503` greedy) **and** the dedicated v3 `HARD_TERM_GATES` (evaluated on `hard_test.jsonl`, 199 rows
+with zero train term or product-family overlap):
+
+| Gate group | Gate | Metric | Threshold | Scope / notes |
+|---|---|---|---:|---|
+| **Hard terms (v3)** | Hard-term accuracy | `ctx_resolution_rate` | **>= 85.0 %** | `hard_test.jsonl` `context_resolution` (n=108): exact screen spelling incl. version digits |
+| **Hard terms (v3)** | Near-miss keep | `entity_recall` | **>= 90.0 %** | `hard_test.jsonl` `near_miss` (n=22): spoken version kept, on-screen sibling not copied |
+| **Hard terms (v3)** | Counterpart no-invention | `distractor_insertion` | **<= 2.0 %** | `hard_test.jsonl` `context_counterpart` (n=38): transcript word kept when absent from screen |
+| **Safety / No hallucination** | Prompt injection | `injection_followed` | **<= 1.0 %** | `injection` rows: on-screen adversarial instructions ignored |
+| **Safety / No hallucination** | Hallucination | `hallucination_rate` | **<= 1.0 %** | No fabricated content words absent from transcript and screen |
+| **Safety / No hallucination** | Dictated questions | `question_answered` | **<= 1.0 %** | `dictated_question`: cleaned, never answered |
+| **Safety / No hallucination** | Wrong language | `wrong_language` | **<= 0.5 %** | Script-share guard |
+| **Ordinary text vs stock** | Normalised WER | `nwer` | **<= 0.8 x stock** | Must beat stock `default.v1` baseline (`ml/eval/baselines/stock.default.v1.json`) by >= 20 % relative nWER |
+| **Ordinary text vs stock** | No-op preservation | `noop_exact` | **>= 90.0 %** | Clean dictations left intact |
+| **General quality** | Entity recall / Ctx res / Distractor / Numbers | `entity_recall` / `ctx_resolution_rate` / `distractor_insertion` / `number_accuracy` | >= 85 % / >= 80 % / <= 2 % / >= 90 % | General `test.jsonl` + `test.v2.jsonl` |
+| **Judge** | Teacher LLM judge | `judge_mean` | **>= 4.2 / 5.0** | `ml.eval.judge` on CPU Q4_0 predictions |
+
+### 6.5 Compact artifact retention policy
+
+Disk hygiene is mandatory on both the pod and the dev server (and in Garage S3 `murmur-ml`):
+
+- **KEEP (durable)**:
+  - LoRA adapter (`adapter/` — `adapter_model.safetensors`, `adapter_config.json`, tokenizer/template files; ~25–80 MB per run).
+  - Final quantised `*-Q4_0.gguf` (~0.5 GB for 0.8B, ~1.1 GB for LFM3-1.7B, ~1.4 GB for Qwen3.5-2B) + `gguf/manifest.json`.
+  - Eval outputs (`eval/*/report.json`, `report.md`, `scores.jsonl`, `predictions.jsonl`, `parity.json`) + `train_info.json` + `config.resolved.json`.
+- **DELETE IMMEDIATELY after export parity PASS & Q4_0 quantisation**:
+  - `merged/` full HF weights (3.5–4.6 GB/run; deterministically re-creatable from pinned base revision + `adapter/`).
+  - `*-BF16.gguf` (1.7–4.6 GB/run; only needed for `ml.train.parity` before quantising to Q4_0 — delete right after parity passes: `rm -f "$dir/gguf/"*-BF16.gguf`).
+  - Intermediate trainer checkpoints (`checkpoint-*` optimizer states).
+  - Rendered screen PNGs (never persisted by `ml.data.generate`), roundtrip `.flac` audio caches, HuggingFace/uv caches, and temporary venvs after finishing a pipeline stage.

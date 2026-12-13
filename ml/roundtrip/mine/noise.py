@@ -200,7 +200,8 @@ class NoiseModel:
     def load(cls, mined_dir: str | Path) -> "NoiseModel":
         d = Path(mined_dir)
         profiles = json.loads((d / "profiles.json").read_text(encoding="utf-8"))
-        return cls(profiles, read_jsonl_plain(d / "confusions.jsonl"), read_jsonl_plain(d / "term_manglings.jsonl"))
+        terms = [t for p in sorted(d.glob("term_manglings*.jsonl")) for t in read_jsonl_plain(p)]
+        return cls(profiles, read_jsonl_plain(d / "confusions.jsonl"), terms)
 
     @classmethod
     def from_tables(cls, tables: MinedTables) -> "NoiseModel":

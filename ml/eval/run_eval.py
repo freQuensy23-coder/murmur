@@ -190,11 +190,21 @@ def main(argv=None) -> int:
         for k in ("threads", "ngl", "llama_bin", "host"):
             info[k] = old_info.get(k)
         info["rescored_on"] = platform.node()
-    g = gates.evaluate(summ, backend=kind)
-    guarded = {"summary": gsumm, "gates": gates.evaluate(gsumm, backend=kind),
+    hard_sets = {scoring.set_name(d) for d in a.data if str(d).endswith("hard_test.jsonl") or "hard" in Path(str(d)).name}
+    gen_rows = [r for r in rows if r.get("set") not in hard_sets] if hard_sets else rows
+    gen_grows = [r for r in grows if r.get("set") not in hard_sets] if hard_sets else grows
+    gen_summ = metrics.summarize(gen_rows) if hard_sets and gen_rows else summ
+    gen_gsumm = metrics.summarize(gen_grows) if hard_sets and gen_grows else gsumm
+    g = gates.evaluate(gen_summ, backend=kind)
+    guarded = {"summary": gsumm, "gates": gates.evaluate(gen_gsumm, backend=kind),
                "fired": sum(n for k, n in reasons.items() if k not in ("ok", "repaired")), "reasons": reasons,
                "note": "judge scores are copied only where the guard left the raw output unchanged"}
     report = {"info": info, "summary": summ, "gates": g, "guarded": guarded}
+    if hard_sets:
+        hard_rows = [r for r in rows if r.get("set") in hard_sets]
+        hard_grows = [r for r in grows if r.get("set") in hard_sets]
+        report["hard_term_gates"] = gates.evaluate_hard_terms(metrics.summarize(hard_rows))
+        report["guarded"]["hard_term_gates"] = gates.evaluate_hard_terms(metrics.summarize(hard_grows))
     report["baseline"] = baseline.compare(report)
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     (out / "report.md").write_text(to_markdown(report), encoding="utf-8")
@@ -229,11 +239,15 @@ def to_markdown(rep: dict) -> str:
             f"sha256={(i['model_sha256'] or '')[:12]} prefill_ms/tok={i['prefill_ms_per_token_mean']} "
             f"decode_tok/s={i['decode_tok_per_s_mean']} (host CPU/GPU, not phone)\n")
     body = head + "\n" + table(rep["summary"]) + "\n\n" + gates.to_markdown(rep["gates"]) + "\n"
+    if rep.get("hard_term_gates"):
+        body += "\n" + gates.hard_terms_to_markdown(rep["hard_term_gates"]) + "\n"
     gd = rep.get("guarded")
     if gd:
         body += (f"\n## After prompts/guard.py (what the app inserts; guard fired {gd['fired']}x: "
                  + ", ".join(f"{k} {v}" for k, v in sorted(gd["reasons"].items())) + ")\n\n"
                  + table(gd["summary"]) + "\n\n" + gates.to_markdown(gd["gates"]) + "\n")
+        if gd.get("hard_term_gates"):
+            body += "\n" + gates.hard_terms_to_markdown(gd["hard_term_gates"]) + "\n"
     if rep.get("baseline"):
         body += "\n" + baseline.to_markdown(rep["baseline"]) + "\n"
     return body

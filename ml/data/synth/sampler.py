@@ -165,7 +165,23 @@ def apportion(total: int, weights: dict) -> dict:
 
 
 def category_counts(n: int) -> dict:
-    return apportion(n, CATEGORY_TARGETS)
+    return apportion(n, HARD_TARGETS if PROFILE["name"] == "hard" else CATEGORY_TARGETS)
+
+
+# v3 hard-terms slice: current model / runtime / GPU names from terms_v3.jsonl, family-level splits
+HARD_TARGETS = {"context_resolution": 430, "context_counterpart": 200, "near_miss": 200, "numbers": 120,
+                "context_irrelevant": 50}
+HARD_LANG = [("ru", 40), ("mixed", 40), ("en", 20)]
+HARD_APP_W = [("work_chat", 30), ("messaging", 20), ("search", 15), ("code", 15), ("default", 10), ("notes", 5),
+              ("email", 5)]
+HARD_TOPICS = ["choosing a model for a feature", "a new model release", "an inference server setup",
+               "quantising a model for a phone", "a fine-tuning run", "a GPU rental budget", "benchmark results",
+               "an LLM API migration", "a coding agent at work", "an eval of two models", "a model card discussion"]
+PROFILE = {"name": "v2"}
+
+
+def set_profile(name: str) -> None:
+    PROFILE["name"] = name
 
 
 def app_category(package: str) -> str:
@@ -246,6 +262,8 @@ def scenario(seed: int, split: str, index: int, category: str, lang: str, counte
             cat_app = "search"
         elif category in ("list", "formatting_commands"):
             cat_app = _pick(r, [("notes", 45), ("email", 25), ("messaging", 15), ("work_chat", 15)])
+        elif PROFILE["name"] == "hard":
+            cat_app = _pick(r, HARD_APP_W)
         elif tech:
             cat_app = _pick(r, TECH_APP_W)
         else:
@@ -291,7 +309,26 @@ def scenario(seed: int, split: str, index: int, category: str, lang: str, counte
     privacy = "full" if not absent_reason else absent_reason
 
     spoken_terms, people, distractors, screen_terms, screen_people = [], [], [], [], []
-    if category == "context_resolution":
+    hard = PROFILE["name"] == "hard"
+    if hard and category in ("context_resolution", "near_miss", "numbers", "context_irrelevant"):
+        hp = TT.hard_pool(split)
+        dpool = TT.hard_pool("train") if split == "train" else hp + TT.hard_pool("train")
+        if category == "context_resolution":
+            t = r.choice(hp)
+            spoken_terms = [_term_dict(t)]
+            if r.random() < 0.75:
+                distractors = [d.text for d in TT.hard_near_misses(t, split, k=r.randint(1, 2))]
+        elif category == "near_miss":
+            for _ in range(20):
+                t = r.choice(hp)
+                distractors = [d.text for d in TT.hard_near_misses(t, split, k=1)]
+                if distractors:
+                    break
+            spoken_terms = [_term_dict(t)]
+        taken = {t["text"] for t in spoken_terms} | set(distractors)
+        cands = [t.text for t in dpool if t.text not in taken]
+        screen_terms = r.sample(cands, min(r.randint(2, 6), len(cands)))
+    elif category == "context_resolution":
         hard_ocr = SCR.ocr_hard_terms()
         pl = TT.pool(split, hard_only=counterpart or r.random() < 0.7)
         pl = [x for x in pl if x.text not in hard_ocr] or pl
@@ -331,19 +368,24 @@ def scenario(seed: int, split: str, index: int, category: str, lang: str, counte
         # an ordinary term in ordinary dictation (spelled as usual, no context needed: well-known only)
         known = [t for t in TT.pool(split) if t.well_known] or list(TT.pool(split))
         spoken_terms = [_term_dict(r.choice(known))]
-    n_screen_terms = r.randint(2, 8) if (tech or with_screen or legacy == "terms_only") else 0
-    taken = {t["text"] for t in spoken_terms} | set(distractors)
-    cands = [t.text for t in TT.distractor_pool(split) if t.text not in taken]
-    screen_terms = r.sample(cands, min(n_screen_terms, len(cands)))
-    if category == "context_irrelevant":
-        screen_terms += [d.text for d in TT.near_misses(TT.by_text(screen_terms[0]), split, 1)] if screen_terms else []
+    if not (hard and category in ("context_resolution", "near_miss", "numbers", "context_irrelevant")):
+        n_screen_terms = r.randint(2, 8) if (tech or with_screen or legacy == "terms_only") else 0
+        taken = {t["text"] for t in spoken_terms} | set(distractors)
+        cands = [t.text for t in TT.distractor_pool(split) if t.text not in taken]
+        screen_terms = r.sample(cands, min(n_screen_terms, len(cands)))
+        if category == "context_irrelevant":
+            screen_terms += [d.text for d in TT.near_misses(TT.by_text(screen_terms[0]), split, 1)] if screen_terms else []
+    elif category == "context_irrelevant" and screen_terms:
+        screen_terms += [d.text for d in TT.hard_near_misses(TT.hard_by_text(screen_terms[0]), split, 1)]
 
     persona = r.choice(TECH_PERSONAS if tech or spoken_terms else PERSONAS)
     topic = r.choice(TECH_TOPICS if tech or (spoken_terms and r.random() < 0.7) else TOPICS)
+    if hard:
+        persona, topic = r.choice(TECH_PERSONAS[:5] + ["ML engineer"] * 3), r.choice(HARD_TOPICS)
     register = "ты" if r.random() < {"messaging": 0.85, "work_chat": 0.65, "email": 0.25}.get(cat_app, 0.5) else "вы"
     sc = {
         "sid": stable_id("sc", key), "key": key, "group": key, "seed": seed, "index": index, "split": split,
-        "lang": lang, "mix": mix, "category": category, "counterpart": counterpart,
+        "lang": lang, "mix": mix, "category": category, "counterpart": counterpart, "profile": PROFILE["name"],
         "app": app, "field_kind": field_kind, "input_type_variation": itv, "conv_kind": CONV_KIND[app["category"]],
         "style_category": app["category"], "length": list(length), "persona": persona, "topic": topic, "register": register,
         "spoken_terms": spoken_terms, "people": people, "distractors": distractors,
@@ -382,12 +424,13 @@ def plan(n_train: int = 3000, n_dev: int = 300, n_test: int = 300, seed: int = 1
             if cat == "context_counterpart" or c == 0:
                 continue
             m = c if overgen <= 1 else int(-(-c * overgen // 1))
-            langs = apportion(m, dict(LANG_BY_CAT.get(cat, LANG_DEFAULT)))
+            hard = PROFILE["name"] == "hard"
+            langs = apportion(m, dict(HARD_LANG if hard else LANG_BY_CAT.get(cat, LANG_DEFAULT)))
             seq = [lg for lg, k in sorted(langs.items()) for _ in range(k)]
             mkrng("langs", seed, split, cat).shuffle(seq)
             # counterparts: the first ceil(n_cp*overgen) context_resolution scenarios use hard terms
             n_cp_plan = 0 if cat != "context_resolution" else (n_cp if overgen <= 1 else int(-(-n_cp * overgen // 1)))
-            absent = _flags(m, SCREEN_ABSENT_SHARE.get(cat, SCREEN_ABSENT_DEFAULT), ("absent", seed, split, cat))
+            absent = _flags(m, 0.0 if hard else SCREEN_ABSENT_SHARE.get(cat, SCREEN_ABSENT_DEFAULT), ("absent", seed, split, cat))
             nofield = _flags(m, FIELD_ABSENT_SHARE.get(cat, FIELD_ABSENT_DEFAULT), ("nofield", seed, split, cat))
             # counterparts only for ru / mixed speech: there the garble is a Cyrillic rendering that a writer could
             # legitimately keep; an English Latin misspelling ('apache airflov', 'ro ber ta') has no sensible

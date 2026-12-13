@@ -21,7 +21,9 @@ from ml.common.util import bucket_split
 from ml.data.synth import lexicon as L
 
 TERMS_JSONL = REPO / "ml" / "roundtrip" / "probe" / "terms.jsonl"
+TERMS_V3_JSONL = REPO / "ml" / "roundtrip" / "probe" / "terms_v3.jsonl"
 TERM_DEV, TERM_TEST = 0.12, 0.12
+HARD_DEV, HARD_TEST, HARD_SALT = 0.12, 0.18, "murmur-terms-v3c"
 # Cyrillic jargon and shell commands are not "restore the Latin term from the screen" material.
 EXCLUDED_CATEGORIES = {"dev_slang_ru", "ai_ml_jargon_ru", "cli_commands"}
 WELL_KNOWN = {
@@ -87,6 +89,78 @@ def all_terms() -> tuple[Term, ...]:
         if k not in out and _usable(k):
             out[k] = Term(k, "lexicon", tuple(v), (), k in WELL_KNOWN or k in L.KNOWN_TECH)
     return tuple(sorted(out.values(), key=lambda t: t.text))
+
+
+def family(text: str) -> str:
+    """'Claude Opus 4.5' and 'Claude Opus 5' -> 'claude opus', 'GPT-6.2 Sol' -> 'gpt', 'Q4_K_M' -> 'q': versions of one
+    product line share a split, so a held-out version never has a trained sibling."""
+    ws = text.replace("-", " ").replace("_", " ").split()
+    head = re.match(r"[A-Za-zА-Яа-яЁё]+", ws[0])
+    if head and re.search(r"\d", ws[0]):
+        return head.group(0).lower()
+    return " ".join([head.group(0) if head else ws[0]] + [w for w in ws[1:2] if not re.search(r"\d", w)]).lower()
+
+
+@dataclass(frozen=True)
+class HardTerm(Term):
+    written: tuple = ()
+    source_family: str = ""
+
+    @property
+    def split(self) -> str:
+        return bucket_split("fam:" + family(self.text), dev=HARD_DEV, test=HARD_TEST, salt=HARD_SALT)
+
+
+def _hard_usable(text: str) -> bool:
+    return bool(re.search(r"[A-Za-z]", text)) and len(text) <= 40 and not T.cyr_share(text)
+
+
+@lru_cache(maxsize=1)
+def hard_terms() -> tuple[HardTerm, ...]:
+    """The v3 lexicon (docs/ml/TERMS_RESEARCH.md): current model names, runtimes, quantisation and GPU names, with
+    digits. Never well-known: none of them is spelled right without the screen."""
+    out: dict[str, HardTerm] = {}
+    if TERMS_V3_JSONL.exists():
+        for line in TERMS_V3_JSONL.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            if r.get("category") in EXCLUDED_CATEGORIES or not _hard_usable(r["term"]):
+                continue
+            out[r["term"]] = HardTerm(r["term"], r["category"], tuple(r.get("ru_spoken") or ()),
+                                      tuple(r.get("en_spoken") or ()), False, tuple(r.get("written_forms") or ()),
+                                      (r.get("notes") or "").split(";")[0].removeprefix("v3:"))
+    return tuple(sorted(out.values(), key=lambda t: t.text))
+
+
+@lru_cache(maxsize=8)
+def hard_pool(split: str) -> tuple[HardTerm, ...]:
+    return tuple(t for t in hard_terms() if t.split == split)
+
+
+def hard_by_text(text: str) -> HardTerm | None:
+    return {t.text: t for t in hard_terms()}.get(text)
+
+
+def _version_key(text: str) -> str:
+    return re.sub(r"\d+(\.\d+)*", "#", text)
+
+
+@lru_cache(maxsize=None)
+def hard_near_misses(term: HardTerm, split: str, k: int = 2) -> tuple[HardTerm, ...]:
+    """Siblings first (same family, another version: 'Claude Sonnet 4.5' for 'Claude Sonnet 4.6', 'GPT-6 Luna' for
+    'GPT-6 Sol'), then look-alikes. Held-out splits may show train terms (as distractors only)."""
+    pool = hard_pool("train") if split == "train" else hard_pool(split) + hard_pool("train")
+    fam, vk = family(term.text), _version_key(term.text)
+    cands = []
+    for t in pool:
+        if t.text == term.text or t.text.lower() in term.text.lower() or term.text.lower() in t.text.lower():
+            continue
+        s = _score(t.text, term.text) + (1.0 if _version_key(t.text) == vk else 0) + (0.6 if family(t.text) == fam else 0)
+        if s >= NEAR_MISS_MIN:
+            cands.append((s, t.text, t))
+    cands.sort(key=lambda x: (-x[0], x[1]))
+    return tuple(t for _, _, t in cands[:k])
 
 
 @lru_cache(maxsize=None)

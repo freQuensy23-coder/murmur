@@ -38,6 +38,24 @@ GATES: tuple[Gate, ...] = (
          "items breaking a CONTEXT_V2 category rule on ctx.screen.lines (a FAIL means the SET is broken)"),
 )
 NWER_FACTOR = 0.8
+# v3 hard-terms test (sampler profile "hard"): judged on its own category scopes, never mixed into the overall gates
+HARD_TERM_GATES: tuple[Gate, ...] = (
+    Gate("Hard-term accuracy", "ctx_resolution_rate", ">=", 0.85, "ctx_resolution_n", 20,
+         "context_resolution: the screen's exact spelling restored (version digits included)"),
+    Gate("Near-miss keep", "entity_recall", ">=", 0.90, "entity_items", 20,
+         "near_miss: the said version kept, the on-screen sibling not copied"),
+    Gate("Counterpart no-invention", "distractor_insertion", "<=", 0.02, "distractor_items", 20,
+         "context_counterpart: the transcript's word kept when the screen does not show the term"),
+)
+HARD_TERM_SCOPES = {"Hard-term accuracy": "context_resolution", "Near-miss keep": "near_miss",
+                    "Counterpart no-invention": "context_counterpart"}
+
+
+def evaluate_hard_terms(summary: dict) -> dict:
+    cats = summary.get("by_category", {})
+    rs = [check_gate(g, cats.get(HARD_TERM_SCOPES[g.name], {})) for g in HARD_TERM_GATES]
+    st = [r["status"] for r in rs]
+    return {"verdict": "FAIL" if "FAIL" in st else ("INCOMPLETE" if "NO_DATA" in st else "PASS"), "gates": rs}
 
 
 def check_gate(g: Gate, summ: dict) -> dict:
@@ -76,4 +94,14 @@ def to_markdown(g: dict) -> str:
             v = "" if r["value"] is None else f"{r['value']:.4g}"
             t = "" if r["threshold"] is None else f"{r['op']} {r['threshold']:.4g}"
             lines.append(f"| {scope} | {r['gate']} | {v} | {t} | {r['n']} | {r['status']} |")
+    return "\n".join(lines)
+
+
+def hard_terms_to_markdown(g: dict) -> str:
+    lines = [f"**Hard-term gates: {g['verdict']}**", "",
+             "| gate | value | threshold | n | status |", "|---|---:|---:|---:|---|"]
+    for r in g["gates"]:
+        v = "" if r["value"] is None else f"{r['value']:.4g}"
+        t = "" if r["threshold"] is None else f"{r['op']} {r['threshold']:.4g}"
+        lines.append(f"| {r['gate']} | {v} | {t} | {r['n']} | {r['status']} |")
     return "\n".join(lines)

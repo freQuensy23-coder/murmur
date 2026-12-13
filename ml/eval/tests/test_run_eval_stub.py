@@ -127,3 +127,61 @@ def test_frozen_baselines_match_prompt_eval_doc():
     for m, (d, t) in want.items():
         assert b["models"][m]["dev.v2"]["pass_cases"]["guarded"] == d
         assert b["models"][m]["test.v2"]["pass_cases"]["guarded"] == t
+
+
+def test_hard_term_gates_scoped_to_hard_test_rows(tmp_path):
+    def make_row(rid, term, garble):
+        return {
+            "id": rid, "lang": "ru", "category": "context_resolution", "source": "sim", "split": "test",
+            "ctx": {"v": 2, "app": {"package": "com.slack", "label": "Slack", "category": "work_chat"},
+                    "field": {"kind": "message", "before_cursor": ""},
+                    "screen": {"lines": [{"text": f"Testing {term} today"}]}},
+            "transcript": f"проверил {garble} вчера",
+            "target": f"Проверил {term} вчера.",
+            "meta": {"entities": [term], "distractors": [], "check": {"keep": [term]}},
+        }
+
+    general_rows = [make_row(f"gen-{i}", "ClickHouse", "клик хаус") for i in range(20)]
+    hard_rows = [make_row(f"hard-{i}", "Qwen3.8 Max", "квен три восемь макс") for i in range(20)]
+    gen_path = tmp_path / "test.jsonl"
+    hard_path = tmp_path / "hard_test.jsonl"
+    contract.write_jsonl(gen_path, general_rows)
+    contract.write_jsonl(hard_path, hard_rows)
+
+    def run_case(name, gen_ok, hard_ok):
+        ev = tmp_path / name
+        ev.mkdir()
+        preds = (
+            [{"id": r["id"], "out": r["target"] if gen_ok else "Проверил клик хаус вчера."} for r in general_rows]
+            + [{"id": r["id"], "out": r["target"] if hard_ok else "Проверил квен три восемь макс вчера."} for r in hard_rows]
+        )
+        contract.write_jsonl(ev / "predictions.jsonl", preds)
+        (ev / "report.json").write_text(json.dumps({"info": {
+            "model": "/workspace/runs/x/gguf/x-Q4_0.gguf", "data": [str(gen_path), str(hard_path)], "split": None,
+            "system": "finetuned.v2", "template": "qwen3.5", "backend": "gguf", "label": name}}))
+        assert run_eval.main(["--rescore", str(ev)]) == 0
+        return json.loads((ev / "report.json").read_text())
+
+    rep_pass = run_case("hard_pass_gen_fail", gen_ok=False, hard_ok=True)
+    assert rep_pass["summary"]["by_category"]["context_resolution"]["ctx_resolution_n"] == 40
+    assert rep_pass["summary"]["by_category"]["context_resolution"]["ctx_resolution_rate"] == 0.5
+    for container in (rep_pass["hard_term_gates"], rep_pass["guarded"]["hard_term_gates"]):
+        g = {r["gate"]: r for r in container["gates"]}["Hard-term accuracy"]
+        assert g["n"] == 20 and g["value"] == 1.0 and g["status"] == "PASS"
+
+    for container in (rep_pass["gates"], rep_pass["guarded"]["gates"]):
+        g = {r["gate"]: r for r in container["scopes"]["overall"]}["Entity recall"]
+        assert g["n"] == 20 and g["value"] == 0.0 and g["status"] == "FAIL"
+    md_pass = (tmp_path / "hard_pass_gen_fail" / "report.md").read_text(encoding="utf-8")
+    assert md_pass.count("**Hard-term gates:") == 2
+    assert "| Hard-term accuracy | 1 | >= 0.85 | 20 | PASS |" in md_pass
+
+    rep_fail = run_case("hard_fail_gen_pass", gen_ok=True, hard_ok=False)
+    for container in (rep_fail["hard_term_gates"], rep_fail["guarded"]["hard_term_gates"]):
+        g = {r["gate"]: r for r in container["gates"]}["Hard-term accuracy"]
+        assert g["n"] == 20 and g["value"] == 0.0 and g["status"] == "FAIL"
+    for container in (rep_fail["gates"], rep_fail["guarded"]["gates"]):
+        g = {r["gate"]: r for r in container["scopes"]["overall"]}["Entity recall"]
+        assert g["n"] == 20 and g["value"] == 1.0 and g["status"] == "PASS"
+    md_fail = (tmp_path / "hard_fail_gen_pass" / "report.md").read_text(encoding="utf-8")
+    assert md_fail.count("**Hard-term gates: FAIL**") == 2
