@@ -9,10 +9,10 @@ import androidx.room.RoomDatabase
 /** Single Room database of the :main process (ADR-012). Schema JSON exported to data/db/schemas (one file per version). */
 @Database(
     entities = [HistoryRow::class, MetricsRow::class, BenchmarkRow::class, CustomModelRow::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    // 2: benchmark.notes (BenchmarkRecord.notes, ADR-080).
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    // 2: benchmark.notes (BenchmarkRecord.notes, ADR-080). 3: history context and dataset columns (ADR-094).
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class MurmurDatabase : RoomDatabase() {
     abstract fun history(): HistoryDao

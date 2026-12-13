@@ -44,6 +44,7 @@
     <string name="hist_search_empty_body">Поиск идёт по итоговому тексту и оригинальной расшифровке. Более старые диктовки уже удалены.</string>
     <string name="hist_all_apps">Все приложения</string>
     <string name="hist_match_original">В оригинале:</string>
+    <string name="hist_match_detected_edit">Правка в поле: </string>
     <string name="hist_status_copied">Скопировано</string>
     <string name="hist_status_failed">Ошибка</string>
     <string name="hist_failed_nospeech">Речь не распознана. Запись сохранена, можно повторить.</string>
@@ -60,6 +61,7 @@
     <string name="hist_try_dictation">Попробовать диктовку</string>
     <string name="hist_off_title">История выключена</string>
     <string name="hist_off_body">Выбрано «Не хранить историю». Текст копируется и вставляется, на телефоне ничего не сохраняется.</string>
+    <string name="hist_retention_off_note">История выключена. Здесь остаются только записи, сохранённые для датасета.</string>
     <string name="hist_error_title">Не удалось открыть историю</string>
     <string name="hist_error_body">Сейчас не получилось прочитать диктовки.</string>
     <string name="hist_retry">Повторить</string>
@@ -134,4 +136,33 @@
     <string name="hist_repolish_failed">Не удалось править заново. Текст не изменился.</string>
     <string name="hist_repolish_no_model">Чтобы править заново, выберите модель правки в разделе «Модели».</string>
     <string name="hist_event_app">%1$s: %2$s</string>
+    <plurals name="hist_ctx_screen_words_stored">
+        <item quantity="one">%d слово</item>
+        <item quantity="few">%d слова</item>
+        <item quantity="many">%d слов</item>
+        <item quantity="other">%d слова</item>
+    </plurals>
+    <string name="hist_ctx_stored">Что видела очистка</string>
+    <string name="hist_ctx_field">Поле</string>
+    <string name="hist_ctx_before">Перед курсором</string>
+    <string name="hist_ctx_ocr">Текст с экрана (OCR)</string>
+    <string name="hist_ctx_terms">Термины на экране</string>
+    <string name="hist_ctx_privacy">Приватность</string>
+    <string name="hist_ctx_prompt">Версия промпта</string>
+    <string name="hist_ctx_rendered">Блок контекста как отправлен</string>
+    <string name="hist_dataset_section">Датасет</string>
+    <string name="hist_dataset">Добавить в датасет</string>
+    <string name="hist_dataset_off_sub">Запись сохранится и раз в день загрузится в обучающий датасет</string>
+    <string name="hist_dataset_queued">Сохранена · ждёт ежедневной загрузки</string>
+    <string name="hist_dataset_failed">Сохранена · загрузка не удалась, повтор позже</string>
+    <string name="hist_dataset_uploaded">Сохранена · загружена %1$s</string>
+    <string name="hist_target">Ожидаемый текст</string>
+    <string name="hist_target_edited">Ожидаемый текст (изменён вручную)</string>
+    <string name="hist_target_detected">Ожидаемый текст (правка в поле)</string>
+    <string name="hist_detected_edit">Правка в поле</string>
+    <string name="hist_edit_text">Изменить текст</string>
+    <string name="hist_save">Сохранить</string>
+    <string name="hist_row_dataset_queued">Датасет</string>
+    <string name="hist_row_dataset_uploaded">Загружена</string>
+    <string name="hist_row_dataset_failed">Не загружена</string>
 </resources>

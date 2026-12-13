@@ -115,6 +115,7 @@ dependencies {
     implementation(project(":infer:llm"))
     implementation(project(":data:db"))
     implementation(project(":data:models"))
+    implementation(project(":data:dataset"))
     implementation(project(":platform:a11y"))
     implementation(project(":platform:overlay"))
     implementation(project(":platform:audio"))
@@ -160,4 +161,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(project(":testing"))
+    androidTestImplementation(libs.androidx.work.runtime)
 }

@@ -136,14 +136,13 @@ class HistoryViewModel(
     }
 
     private val listBase: Flow<HistoryUiState> = combine(entries, now, retention, selection, pending) { load, n, days, sel, p ->
+        val list = (load as? Load.Ok)?.entries.orEmpty()
         val mode = when {
-            days <= 0 -> ListMode.OFF
             load is Load.Loading -> ListMode.LOADING
             load is Load.Failed -> ListMode.ERROR
-            (load as Load.Ok).entries.isEmpty() -> ListMode.EMPTY
+            list.isEmpty() -> if (days <= 0) ListMode.OFF else ListMode.EMPTY
             else -> ListMode.LIST
         }
-        val list = (load as? Load.Ok)?.entries.orEmpty()
         HistoryUiState(
             mode = mode,
             retentionDays = days,
@@ -321,6 +320,16 @@ class HistoryViewModel(
         }
     }
 
+    /** "Add to dataset": kept past retention and uploaded daily; off returns the entry to normal retention. */
+    fun setDataset(id: EntryId, marked: Boolean): Job = viewModelScope.launch(start = CoroutineStart.ATOMIC) {
+        withContext(NonCancellable) { deps.history.setDataset(id, marked) }
+    }
+
+    /** "Edit text" of a dataset entry: the expected output; blank or the final text itself clears the edit. */
+    fun saveTarget(id: EntryId, target: String): Job = viewModelScope.launch(start = CoroutineStart.ATOMIC) {
+        withContext(NonCancellable) { deps.history.setTarget(id, target.takeIf { it.isNotBlank() }, deps.clock.now().toEpochMilli()) }
+    }
+
     private fun runBusy(id: EntryId, kind: Busy, block: suspend () -> Unit): Job = viewModelScope.launch {
         if (busy.value[id] != null) return@launch
         busy.value = busy.value + (id to kind)
@@ -347,7 +356,7 @@ class HistoryViewModel(
                 dayKind = dayKind(e.localDay, n.today),
                 durationMs = e.audio?.durationMs ?: e.timings.recordMs.takeIf { it > 0 },
                 audio = a,
-                deletesAt = if (days > 0) RetentionPolicy.deletesAt(e.localDay, days, n.zone) else null,
+                deletesAt = if (days > 0 && e.dataset == null) RetentionPolicy.deletesAt(e.localDay, days, n.zone) else null,
                 diff = diffOf(e),
                 models = modelsOf(e),
                 busy = b[id],
@@ -420,7 +429,15 @@ class HistoryViewModel(
             } else {
                 val raw = e.rawText?.let(Highlight::nfc)
                 val inRaw = raw?.let { Highlight.ranges(it, query) }.orEmpty()
-                if (raw != null && inRaw.isNotEmpty()) { text = raw; ranges = inRaw; match = MatchIn.ORIGINAL }
+                if (raw != null && inRaw.isNotEmpty()) {
+                    text = raw; ranges = inRaw; match = MatchIn.ORIGINAL
+                } else {
+                    val detected = e.detectedEdit?.let(Highlight::nfc)
+                    val inDetected = detected?.let { Highlight.ranges(it, query) }.orEmpty()
+                    if (detected != null && inDetected.isNotEmpty()) {
+                        text = detected; ranges = inDetected; match = MatchIn.DETECTED_EDIT
+                    }
+                }
             }
             if (text != null && ranges.isNotEmpty()) Highlight.excerpt(text, ranges).let { (t, r) -> text = t; ranges = r }
         }

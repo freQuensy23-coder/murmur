@@ -29,6 +29,26 @@ object BeforeCursor {
         if (isPassword) null else surrounding ?: node
 }
 
+object AfterCursor {
+    const val MAX_CHARS = 64
+
+    fun fromSurrounding(text: CharSequence, selectionEnd: Int): String? {
+        if (selectionEnd < 0 || selectionEnd > text.length) return null
+        val end = (selectionEnd + MAX_CHARS).coerceAtMost(text.length)
+        return text.subSequence(selectionEnd, end).toString()
+    }
+
+    fun fromNode(text: CharSequence?, showingHint: Boolean, selectionEnd: Int): String? {
+        if (showingHint || text == null) return ""
+        if (selectionEnd < 0 || selectionEnd > text.length) return null
+        val end = (selectionEnd + MAX_CHARS).coerceAtMost(text.length)
+        return text.subSequence(selectionEnd, end).toString()
+    }
+
+    fun resolve(isPassword: Boolean, surrounding: String?, node: String?): String? =
+        if (isPassword) null else surrounding ?: node
+}
+
 /** Field facts merged from the node and the accessibility IME's EditorInfo (platform spike 5). */
 object FieldFacts {
     /** EditorInfo is right for Compose/WebView where the node is only the host view; the node covers the rest. */

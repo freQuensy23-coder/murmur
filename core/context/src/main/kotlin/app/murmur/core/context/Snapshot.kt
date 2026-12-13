@@ -40,4 +40,5 @@ data class FieldSnapshot(
     val boundsInScreen: Rect?,
     val isPassword: Boolean,
     val isMultiline: Boolean,
+    val afterCursor: String? = null,
 )
