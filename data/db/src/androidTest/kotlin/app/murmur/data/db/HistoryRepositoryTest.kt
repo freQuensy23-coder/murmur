@@ -3,6 +3,8 @@ package app.murmur.data.db
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.murmur.core.model.EntryId
 import app.murmur.core.store.DatasetMark
+import app.murmur.core.store.TargetSource
+import app.murmur.core.store.TextEdit
 import app.murmur.core.store.EntryContext
 import app.murmur.core.store.EntryStatus
 import app.murmur.core.store.HistoryEntry
@@ -56,10 +58,12 @@ class HistoryRepositoryTest {
 
         val listed = repo.entries().first()
         assertEquals(listOf(ids[2], ids[1], ids[0]), listed.map { it.id })
-        assertEquals(first.copy(id = ids[0]), listed[2])
-        assertEquals(second.copy(id = ids[1]), listed[1])
+        val expectedFirst = first.copy(id = ids[0], editHistory = TextEdit.seed(first.rawText, first.finalText, first.createdAt.toEpochMilli()))
+        val expectedSecond = second.copy(id = ids[1], editHistory = TextEdit.seed(second.rawText, second.finalText, second.createdAt.toEpochMilli()))
+        assertEquals(expectedFirst, listed[2])
+        assertEquals(expectedSecond, listed[1])
         assertEquals(failed.copy(id = ids[2]), listed[0])
-        assertEquals(first.copy(id = ids[0]), repo.entry(ids[0]).first())
+        assertEquals(expectedFirst, repo.entry(ids[0]).first())
         assertNull(repo.entry(EntryId(9_999)).first())
     }
 
@@ -175,10 +179,10 @@ class HistoryRepositoryTest {
 
         repo.setDataset(id, true)
         val uuid = repo.entry(id).first()!!.uuid!!
-        repo.setTarget(id, "Привет, Дима! Буду через десять минут.")
+        repo.setTarget(id, "Привет, Дима! Буду через десять минут.", 99L)
         repo.recordUpload(id, "h1", 5L)
         val marked = repo.entry(id).first()!!
-        assertEquals(DatasetMark("Привет, Дима! Буду через десять минут.", "h1", 5L, null), marked.dataset)
+        assertEquals(DatasetMark("Привет, Дима! Буду через десять минут.", "h1", 5L, null, 99L), marked.dataset)
         assertEquals(listOf(id), repo.datasetEntries().map { it.id })
 
         repo.update(marked.copy(finalText = "re-polished", uuid = null, dataset = null))
@@ -193,5 +197,41 @@ class HistoryRepositoryTest {
         assertNull(repo.entry(id).first()!!.dataset)
         assertEquals(uuid, repo.entry(id).first()!!.uuid)
         assertTrue(repo.datasetEntries().isEmpty())
+    }
+
+    @Test
+    fun detectedAndManualEditsRoundTripAndRequeueUpload() = runBlocking {
+        val created = at(18, 12)
+        val id = repo.insert(entry(created, finalText = "Созвон в 10", rawText = "созвон в десять"))
+        val initial = repo.entry(id).first()!!
+        val createdMs = initial.createdAt.toEpochMilli()
+        assertEquals(
+            listOf(TextEdit(TextEdit.ASR, "созвон в десять", createdMs), TextEdit(TextEdit.MODEL, "Созвон в 10", createdMs)),
+            initial.editHistory,
+        )
+        assertEquals(TargetSource.MODEL, initial.targetSource)
+
+        repo.setDataset(id, true)
+        repo.recordUpload(id, "h1", 100L)
+        repo.recordDetectedEdit(id, "Созвон в 10:00", 200L)
+        repo.recordDetectedEdit(id, "Созвон в 10:00", 250L)
+
+        val afterDetected = repo.entry(id).first()!!
+        assertEquals("Созвон в 10:00", afterDetected.detectedEdit)
+        assertEquals(250L, afterDetected.detectedEditAtMs)
+        assertEquals("Созвон в 10:00", afterDetected.effectiveTarget)
+        assertEquals(TargetSource.DETECTED, afterDetected.targetSource)
+        assertNull(afterDetected.dataset!!.uploadedHash)
+        assertEquals(listOf("asr", "model", "field_auto"), afterDetected.editHistory.map { it.source })
+        assertEquals(listOf(id), repo.search("10:00").first().map { it.id })
+
+        repo.setTarget(id, "Созвон в 10:00 утра.", 300L)
+        val afterManual = repo.entry(id).first()!!
+        assertEquals("Созвон в 10:00", afterManual.detectedEdit)
+        assertEquals("Созвон в 10:00 утра.", afterManual.dataset!!.target)
+        assertEquals(300L, afterManual.dataset!!.manualEditedAtMs)
+        assertEquals("Созвон в 10:00 утра.", afterManual.effectiveTarget)
+        assertEquals(TargetSource.MANUAL, afterManual.targetSource)
+        assertEquals(listOf("asr", "model", "field_auto", "history_manual"), afterManual.editHistory.map { it.source })
     }
 }

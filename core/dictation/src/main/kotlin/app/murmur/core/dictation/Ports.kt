@@ -5,6 +5,7 @@ import app.murmur.core.catalog.AsrTraits
 import app.murmur.core.context.A11ySnapshot
 import app.murmur.core.engine.LoadSpec
 import app.murmur.core.model.ArtifactId
+import app.murmur.core.model.EntryId
 import app.murmur.core.model.MurmurError
 import app.murmur.core.model.Outcome
 import app.murmur.core.model.SessionId
@@ -261,4 +262,26 @@ interface InAppTarget {
 interface JoinPolicy {
     /** [lowercaseAllowed] = the guard accepted the text (raw transcripts and fallbacks keep their casing). */
     fun join(beforeCursor: String?, text: String, lowercaseAllowed: Boolean = false): String
+}
+
+data class InsertedSpan(
+    val entryId: EntryId,
+    val pkg: String,
+    val insertedText: String,
+    val prefixAnchor: String,
+    val suffixAnchor: String,
+    val insertedAtMs: Long,
+    val modelText: String = insertedText,
+)
+
+interface PostInsertObserver {
+    fun watch(span: InsertedSpan)
+    fun cancel()
+
+    companion object {
+        val NONE = object : PostInsertObserver {
+            override fun watch(span: InsertedSpan) = Unit
+            override fun cancel() = Unit
+        }
+    }
 }

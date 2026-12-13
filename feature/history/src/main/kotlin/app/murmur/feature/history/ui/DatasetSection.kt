@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.murmur.core.store.EntryContext
+import app.murmur.core.store.TargetSource
 import app.murmur.core.store.UploadState
 import app.murmur.core.store.uploadState
 import app.murmur.feature.history.DetailUiState
@@ -91,7 +92,16 @@ internal fun DatasetSection(s: DetailUiState, onToggle: (Boolean) -> Unit, onSav
             }
             MurmurSwitch(mark != null, null)
         }
-        if (mark != null) TargetEditor(s, onSaveTarget)
+        if (mark != null) {
+            TargetEditor(s, onSaveTarget)
+        } else {
+            s.detectedEdit?.let { detected ->
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text(stringResource(R.string.hist_detected_edit), style = t.caption, color = c.ink3)
+                    Text(detected, style = t.body, color = c.ink, modifier = Modifier.padding(top = 4.dp).testTag(HistoryTags.DETECTED_EDIT))
+                }
+            }
+        }
     }
 }
 
@@ -99,14 +109,18 @@ internal fun DatasetSection(s: DetailUiState, onToggle: (Boolean) -> Unit, onSav
 private fun TargetEditor(s: DetailUiState, onSave: (String) -> Unit) {
     val c = MurmurTheme.colors
     val t = MurmurTheme.type
-    val edited = s.entry?.dataset?.target != null
+    val labelRes = when (s.targetSource) {
+        TargetSource.MANUAL -> R.string.hist_target_edited
+        TargetSource.DETECTED -> R.string.hist_target_detected
+        TargetSource.MODEL -> R.string.hist_target
+    }
     var editing by rememberSaveable(s.id) { mutableStateOf(false) }
     var draft by rememberSaveable(s.id) { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(if (edited) R.string.hist_target_edited else R.string.hist_target),
-                style = t.body, color = c.ink3, modifier = Modifier.weight(1f),
+                stringResource(labelRes),
+                style = t.body, color = c.ink3, modifier = Modifier.weight(1f).testTag(HistoryTags.TARGET_LABEL),
             )
             if (!editing) {
                 MurmurButton(
@@ -142,6 +156,13 @@ private fun TargetEditor(s: DetailUiState, onSave: (String) -> Unit) {
             }
         } else {
             Text(s.target, style = t.bodyLg, color = c.ink, modifier = Modifier.padding(top = 4.dp).testTag(HistoryTags.TARGET_TEXT))
+            val detected = s.detectedEdit
+            if (s.targetSource == TargetSource.MANUAL && detected != null && detected != s.target) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text(stringResource(R.string.hist_detected_edit), style = t.caption, color = c.ink3)
+                    Text(detected, style = t.body, color = c.ink2, modifier = Modifier.padding(top = 2.dp).testTag(HistoryTags.DETECTED_EDIT))
+                }
+            }
         }
     }
 }

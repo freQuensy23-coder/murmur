@@ -542,4 +542,23 @@ class OrchestratorFlowTest {
         assertEquals(listOf(" $raw"), h2.w.inserter.inserted)
     }
 
+    @Test fun postInsertObserverWatchesInsertedSpanAndCancelsOnNextDictation() = runTest {
+        val target = FakeTargetReader.defaultTarget().let {
+            it.copy(field = it.field!!.copy(beforeCursor = "Ок, ", afterCursor = " — до связи"))
+        }
+        val h = harness { this.target.target = target }
+        h.dictate()
+        val entry = h.only()
+        val span = h.w.editObserver.watched.single()
+        assertEquals(entry.id, span.entryId)
+        assertEquals(target.pkg, span.pkg)
+        assertEquals("привет это тестовая диктовка.", span.insertedText)
+        assertEquals(cleaned, span.modelText)
+        assertEquals("Ок, ", span.prefixAnchor)
+        assertEquals(" — до связи", span.suffixAnchor)
+        val cancelsBefore = h.w.editObserver.cancels
+        h.dictate()
+        assertTrue(h.w.editObserver.cancels > cancelsBefore)
+    }
+
 }

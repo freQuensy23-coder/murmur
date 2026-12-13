@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "9729be4290a55efbdc10174dab7b15a5",
+    "identityHash": "26e4f7d27a73b4ffcc4f4e02421d7447",
     "entities": [
       {
         "tableName": "history",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `created_at` INTEGER NOT NULL, `local_day` TEXT NOT NULL, `pkg` TEXT NOT NULL, `app_label` TEXT, `conversation` TEXT, `status` TEXT NOT NULL, `final_text` TEXT, `raw_text` TEXT, `language` TEXT, `asr_model` TEXT, `asr_artifact` TEXT, `asr_unit` TEXT, `llm_model` TEXT, `llm_artifact` TEXT, `llm_unit` TEXT, `prompt_version` TEXT, `cleanup_outcome` TEXT, `tone` TEXT, `audio_path` TEXT, `audio_ms` INTEGER, `audio_bytes` INTEGER, `audio_codec` TEXT, `record_ms` INTEGER NOT NULL, `speech_ms` INTEGER NOT NULL, `stop_to_done_ms` INTEGER, `asr_tail_ms` INTEGER, `llm_ms` INTEGER, `ocr_ms` INTEGER, `insert_method` TEXT, `failure_code` TEXT, `revision` INTEGER NOT NULL, `context_words` INTEGER, `context_json` TEXT, `uuid` TEXT, `dataset` INTEGER NOT NULL DEFAULT 0, `dataset_target` TEXT, `uploaded_hash` TEXT, `uploaded_at` INTEGER, `upload_error` TEXT, `pending_delete` INTEGER NOT NULL, `search_text` TEXT NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `created_at` INTEGER NOT NULL, `local_day` TEXT NOT NULL, `pkg` TEXT NOT NULL, `app_label` TEXT, `conversation` TEXT, `status` TEXT NOT NULL, `final_text` TEXT, `raw_text` TEXT, `language` TEXT, `asr_model` TEXT, `asr_artifact` TEXT, `asr_unit` TEXT, `llm_model` TEXT, `llm_artifact` TEXT, `llm_unit` TEXT, `prompt_version` TEXT, `cleanup_outcome` TEXT, `tone` TEXT, `audio_path` TEXT, `audio_ms` INTEGER, `audio_bytes` INTEGER, `audio_codec` TEXT, `record_ms` INTEGER NOT NULL, `speech_ms` INTEGER NOT NULL, `stop_to_done_ms` INTEGER, `asr_tail_ms` INTEGER, `llm_ms` INTEGER, `ocr_ms` INTEGER, `insert_method` TEXT, `failure_code` TEXT, `revision` INTEGER NOT NULL, `context_words` INTEGER, `context_json` TEXT, `uuid` TEXT, `dataset` INTEGER NOT NULL DEFAULT 0, `dataset_target` TEXT, `manual_edited_at_ms` INTEGER, `detected_edit` TEXT, `detected_edit_at_ms` INTEGER, `edit_history_json` TEXT, `uploaded_hash` TEXT, `uploaded_at` INTEGER, `upload_error` TEXT, `pending_delete` INTEGER NOT NULL, `search_text` TEXT NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -201,6 +201,26 @@
           {
             "fieldPath": "datasetTarget",
             "columnName": "dataset_target",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "manualEditedAtMs",
+            "columnName": "manual_edited_at_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "detectedEdit",
+            "columnName": "detected_edit",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "detectedEditAtMs",
+            "columnName": "detected_edit_at_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "editHistoryJson",
+            "columnName": "edit_history_json",
             "affinity": "TEXT"
           },
           {
@@ -511,7 +531,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9729be4290a55efbdc10174dab7b15a5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '26e4f7d27a73b4ffcc4f4e02421d7447')"
     ]
   }
 }

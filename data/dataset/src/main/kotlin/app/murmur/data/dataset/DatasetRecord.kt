@@ -2,12 +2,16 @@ package app.murmur.data.dataset
 
 import app.murmur.core.store.HistoryEntry
 import app.murmur.core.store.ModelUse
+import app.murmur.core.store.TextEdit
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.putJsonArray
+import java.time.Instant
 
 /** record.json of one dataset entry (schema_version 1); the bytes are stable for the same entry, so their hash says "changed". */
 object DatasetRecord {
@@ -31,7 +35,8 @@ object DatasetRecord {
 
     fun build(e: HistoryEntry, installId: String, appVersion: String, audio: Audio?): ByteArray {
         val uuid = requireNotNull(e.uuid) { "dataset entry without uuid" }
-        val target = e.dataset?.target
+        val manualTarget = e.dataset?.target
+        val versions = versionsOf(e)
         val obj = buildJsonObject {
             put("schema_version", SCHEMA_VERSION)
             put("entry_uuid", uuid)
@@ -41,7 +46,27 @@ object DatasetRecord {
             put("local_day", e.localDay.toString())
             put("language", e.language)
             put("status", e.status.name.lowercase())
-            put("app", buildJsonObject { put("package", e.app.pkg); put("label", e.app.label) })
+            put(
+                "app",
+                buildJsonObject {
+                    put("package", e.app.pkg)
+                    put("label", e.app.label)
+                    put("conversation", e.app.conversation)
+                },
+            )
+            put("insert_method", e.insertMethod?.name?.lowercase())
+            put("failure_code", e.failureCode)
+            put(
+                "timings",
+                buildJsonObject {
+                    put("record_ms", e.timings.recordMs)
+                    put("speech_ms", e.timings.speechMs)
+                    put("stop_to_done_ms", e.timings.stopToDoneMs)
+                    put("asr_tail_ms", e.timings.asrTailMs)
+                    put("llm_ms", e.timings.llmMs)
+                    put("ocr_ms", e.timings.ocrMs)
+                },
+            )
             put("asr", model(e.asr))
             put(
                 "llm",
@@ -58,8 +83,24 @@ object DatasetRecord {
             )
             put("raw_text", e.rawText)
             put("model_output", e.finalText)
-            put("target_text", target ?: e.finalText)
-            put("edited", target != null)
+            put("detected_edit", e.detectedEdit)
+            put("detected_edit_at", e.detectedEditAtMs?.let { Instant.ofEpochMilli(it).toString() })
+            put("manual_target", manualTarget)
+            put("manual_edited_at", e.dataset?.manualEditedAtMs?.let { Instant.ofEpochMilli(it).toString() })
+            put("target_text", e.effectiveTarget)
+            put("target_source", e.targetSource.name.lowercase())
+            put("edited", manualTarget != null || e.detectedEdit != null)
+            put("edited_manual", manualTarget != null)
+            put("edited_detected", e.detectedEdit != null)
+            putJsonArray("versions") {
+                for (v in versions) {
+                    addJsonObject {
+                        put("source", v.source)
+                        put("text", v.text)
+                        put("at_ms", v.atMs)
+                    }
+                }
+            }
             put("revision", e.revision)
             put("context", e.context?.let { Json.parseToJsonElement(it.toJson()) } ?: JsonNull)
             put(
@@ -80,6 +121,18 @@ object DatasetRecord {
 
     /** What decides "changed since the last upload": the record without the app version. */
     fun contentHash(e: HistoryEntry, installId: String, audio: Audio?): String = SigV4.hex(SigV4.sha256(build(e, installId, "", audio)))
+
+    private fun versionsOf(e: HistoryEntry): List<TextEdit> {
+        if (e.editHistory.isNotEmpty()) return e.editHistory
+        val createdMs = e.createdAt.toEpochMilli()
+        return buildList {
+            if (e.rawText != null) add(TextEdit(TextEdit.ASR, e.rawText!!, createdMs))
+            if (e.finalText != null) add(TextEdit(TextEdit.MODEL, e.finalText!!, createdMs))
+            if (e.detectedEdit != null) add(TextEdit(TextEdit.FIELD_AUTO, e.detectedEdit!!, e.detectedEditAtMs ?: createdMs))
+            val manual = e.dataset?.target
+            if (manual != null) add(TextEdit(TextEdit.HISTORY_MANUAL, manual, e.dataset?.manualEditedAtMs ?: createdMs))
+        }
+    }
 
     private fun model(m: ModelUse?): JsonElement = m?.let {
         buildJsonObject { put("model", it.modelId.value); put("artifact", it.artifactId.value); put("unit", it.unit.name) }

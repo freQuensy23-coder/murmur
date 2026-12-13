@@ -9,6 +9,7 @@ import app.murmur.core.model.MurmurClock
 import app.murmur.core.model.MurmurError
 import app.murmur.core.model.Outcome
 import app.murmur.core.store.EntryStatus
+import app.murmur.core.store.TargetSource
 import app.murmur.core.store.HistoryEntry
 import app.murmur.core.store.HistoryRepository
 import app.murmur.core.store.Settings
@@ -710,5 +711,39 @@ class HistoryViewModelTest {
         vm.openSearch()
         runCurrent()
         assertEquals(13, vm.state.value.search!!.count)
+    }
+
+    @Test
+    fun targetSourceTransitionsFromModelToDetectedToManual() = runTest {
+        val w = World()
+        val clock = fixedClock()
+        val vm = setUp(w, clock)
+        val id = w.ids[0]
+        vm.open(id)
+        runCurrent()
+
+        val initial = vm.detail.value!!
+        assertEquals(TargetSource.MODEL, initial.targetSource)
+        assertFalse(initial.edited)
+        assertEquals(initial.entry!!.finalText, initial.target)
+
+        w.history.recordDetectedEdit(id, "Поправленный в поле текст", clock.now().toEpochMilli() + 5_000L)
+        runCurrent()
+        val afterDetected = vm.detail.value!!
+        assertEquals(TargetSource.DETECTED, afterDetected.targetSource)
+        assertTrue(afterDetected.edited)
+        assertEquals("Поправленный в поле текст", afterDetected.target)
+        assertEquals("Поправленный в поле текст", afterDetected.detectedEdit)
+
+        vm.setDataset(id, true)
+        runCurrent()
+        vm.saveTarget(id, "Ручная правка в истории")
+        runCurrent()
+        val afterManual = vm.detail.value!!
+        assertEquals(TargetSource.MANUAL, afterManual.targetSource)
+        assertTrue(afterManual.edited)
+        assertEquals("Ручная правка в истории", afterManual.target)
+        assertEquals("Поправленный в поле текст", afterManual.detectedEdit)
+        assertEquals(clock.now().toEpochMilli(), afterManual.entry!!.dataset!!.manualEditedAtMs)
     }
 }

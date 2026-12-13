@@ -140,6 +140,8 @@
     <string name="hist_dataset_uploaded">Kept · uploaded %1$s</string>
     <string name="hist_target">Expected text</string>
     <string name="hist_target_edited">Expected text (edited)</string>
+    <string name="hist_target_detected">Expected text (detected edit)</string>
+    <string name="hist_detected_edit">Detected edit in app</string>
     <string name="hist_edit_text">Edit text</string>
     <string name="hist_save">Save</string>
     <string name="hist_row_dataset_queued">Dataset</string>

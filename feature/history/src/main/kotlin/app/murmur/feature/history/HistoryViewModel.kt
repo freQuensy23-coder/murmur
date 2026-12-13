@@ -327,7 +327,7 @@ class HistoryViewModel(
 
     /** "Edit text" of a dataset entry: the expected output; blank or the final text itself clears the edit. */
     fun saveTarget(id: EntryId, target: String): Job = viewModelScope.launch(start = CoroutineStart.ATOMIC) {
-        withContext(NonCancellable) { deps.history.setTarget(id, target.takeIf { it.isNotBlank() }) }
+        withContext(NonCancellable) { deps.history.setTarget(id, target.takeIf { it.isNotBlank() }, deps.clock.now().toEpochMilli()) }
     }
 
     private fun runBusy(id: EntryId, kind: Busy, block: suspend () -> Unit): Job = viewModelScope.launch {

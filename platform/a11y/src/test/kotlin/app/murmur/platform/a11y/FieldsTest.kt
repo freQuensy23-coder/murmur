@@ -65,4 +65,20 @@ class FieldsTest {
         assertTrue(FieldFacts.editableFocused(editableNode = true, imeInputForApp = false, imeWindowShown = false, hardKeyboard = true))
         assertFalse(FieldFacts.editableFocused(editableNode = false, imeInputForApp = false, imeWindowShown = true, hardKeyboard = true))
     }
+
+    @Test
+    fun afterCursorReadsRightOfSelectionAndNeverForPasswords() {
+        assertEquals("\nLine two", AfterCursor.fromSurrounding("Line one\nLine two", 8))
+        assertEquals("", AfterCursor.fromSurrounding("abc", 3))
+        assertNull(AfterCursor.fromSurrounding("abc", -1))
+        assertNull(AfterCursor.fromSurrounding("abc", 9))
+        val long = "START" + "y".repeat(100)
+        val cut = AfterCursor.fromSurrounding(long, 5)!!
+        assertEquals(AfterCursor.MAX_CHARS, cut.length)
+        assertEquals("", AfterCursor.fromNode("Hint", showingHint = true, selectionEnd = 0))
+        assertEquals("cd", AfterCursor.fromNode("abcd", showingHint = false, selectionEnd = 2))
+        assertNull(AfterCursor.resolve(isPassword = true, surrounding = "secret", node = "secret"))
+        assertEquals("ime", AfterCursor.resolve(isPassword = false, surrounding = "ime", node = "node"))
+        assertEquals("node", AfterCursor.resolve(isPassword = false, surrounding = null, node = "node"))
+    }
 }

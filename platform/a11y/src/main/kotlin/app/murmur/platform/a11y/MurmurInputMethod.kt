@@ -13,6 +13,7 @@ import android.view.inputmethod.EditorInfo
 class MurmurInputMethod(
     service: AccessibilityService,
     private val onInputChanged: () -> Unit,
+    private val onSelectionChanged: (() -> Unit)? = null,
 ) : InputMethod(service) {
 
     /** The EditorInfo of the current input session, only when it belongs to [pkg] (never another app's field). */
@@ -28,7 +29,20 @@ class MurmurInputMethod(
         onInputChanged()
     }
 
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        onSelectionChanged?.invoke()
+    }
+
     override fun onFinishInput() {
+        onSelectionChanged?.invoke()
         super.onFinishInput()
         onInputChanged()
     }

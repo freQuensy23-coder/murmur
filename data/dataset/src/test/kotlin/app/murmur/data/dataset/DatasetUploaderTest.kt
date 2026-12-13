@@ -12,6 +12,7 @@ import app.murmur.core.store.EntryStatus
 import app.murmur.core.store.HistoryEntry
 import app.murmur.core.store.InsertMethod
 import app.murmur.core.store.ModelUse
+import app.murmur.core.store.TextEdit
 import app.murmur.core.store.Timings
 import app.murmur.core.store.UploadState
 import app.murmur.core.store.uploadState
@@ -25,7 +26,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -206,5 +210,80 @@ class DatasetUploaderTest {
         assertEquals("ogg", DatasetUploader.extensionOf("/x/y/1.ogg"))
         assertEquals("bin", DatasetUploader.extensionOf("/x/y/noext"))
         assertEquals("m4a", DatasetUploader.extensionOf("/x.y/z.M4A"))
+    }
+
+    @Test
+    fun recordJsonDistinguishesModelDetectedAndManualEditsWithFullVersions() = runTest {
+        val base = entry().copy(app = AppRef("org.telegram.messenger", "Telegram", "Дима Соколов"))
+        val id = history.insert(base)
+        history.setDataset(id, true)
+
+        assertEquals(DatasetUploader.Result.Done(1, 0, 0, false), uploader.run())
+        val rModel = record(1)
+        assertEquals("model", rModel["target_source"]!!.jsonPrimitive.content)
+        assertEquals("Привет, Дима.", rModel["target_text"]!!.jsonPrimitive.content)
+        assertFalse(rModel["edited"]!!.jsonPrimitive.boolean)
+        assertFalse(rModel["edited_manual"]!!.jsonPrimitive.boolean)
+        assertFalse(rModel["edited_detected"]!!.jsonPrimitive.boolean)
+        assertEquals(JsonNull, rModel["detected_edit"])
+        assertEquals(JsonNull, rModel["manual_target"])
+        assertEquals("Дима Соколов", rModel["app"]!!.jsonObject["conversation"]!!.jsonPrimitive.content)
+        assertEquals("commit_text", rModel["insert_method"]!!.jsonPrimitive.content)
+        assertEquals(JsonNull, rModel["failure_code"])
+        assertEquals(3000L, rModel["timings"]!!.jsonObject["record_ms"]!!.jsonPrimitive.long)
+        assertEquals(listOf("asr", "model"), rModel["versions"]!!.jsonArray.map { it.jsonObject["source"]!!.jsonPrimitive.content })
+
+        val hashBefore = DatasetRecord.contentHash(history.entry(id).first()!!, "inst-1", null)
+        history.recordDetectedEdit(id, "Привет, Дима! Как дела?", 1_765_274_410_000L)
+        val hashAfterDetected = DatasetRecord.contentHash(history.entry(id).first()!!, "inst-1", null)
+        assertTrue(hashBefore != hashAfterDetected)
+
+        assertEquals(DatasetUploader.Result.Done(1, 0, 0, false), uploader.run())
+        val rDetected = record(3)
+        assertEquals("detected", rDetected["target_source"]!!.jsonPrimitive.content)
+        assertEquals("Привет, Дима! Как дела?", rDetected["target_text"]!!.jsonPrimitive.content)
+        assertEquals("Привет, Дима! Как дела?", rDetected["detected_edit"]!!.jsonPrimitive.content)
+        assertEquals(Instant.ofEpochMilli(1_765_274_410_000L).toString(), rDetected["detected_edit_at"]!!.jsonPrimitive.content)
+        assertEquals(JsonNull, rDetected["manual_target"])
+        assertTrue(rDetected["edited"]!!.jsonPrimitive.boolean)
+        assertTrue(rDetected["edited_detected"]!!.jsonPrimitive.boolean)
+        assertFalse(rDetected["edited_manual"]!!.jsonPrimitive.boolean)
+        assertEquals(
+            listOf("asr", "model", "field_auto"),
+            rDetected["versions"]!!.jsonArray.map { it.jsonObject["source"]!!.jsonPrimitive.content },
+        )
+
+        history.setTarget(id, "Привет, Дима! Как дела сегодня?", 1_765_274_460_000L)
+        assertEquals(DatasetUploader.Result.Done(1, 0, 0, false), uploader.run())
+        val rManual = record(5)
+        assertEquals("manual", rManual["target_source"]!!.jsonPrimitive.content)
+        assertEquals("Привет, Дима! Как дела сегодня?", rManual["target_text"]!!.jsonPrimitive.content)
+        assertEquals("Привет, Дима! Как дела?", rManual["detected_edit"]!!.jsonPrimitive.content)
+        assertEquals("Привет, Дима! Как дела сегодня?", rManual["manual_target"]!!.jsonPrimitive.content)
+        assertEquals(Instant.ofEpochMilli(1_765_274_460_000L).toString(), rManual["manual_edited_at"]!!.jsonPrimitive.content)
+        assertTrue(rManual["edited"]!!.jsonPrimitive.boolean)
+        assertTrue(rManual["edited_detected"]!!.jsonPrimitive.boolean)
+        assertTrue(rManual["edited_manual"]!!.jsonPrimitive.boolean)
+        assertEquals(
+            listOf("asr", "model", "field_auto", "history_manual"),
+            rManual["versions"]!!.jsonArray.map { it.jsonObject["source"]!!.jsonPrimitive.content },
+        )
+    }
+
+    @Test
+    fun recordJsonSynthesizesVersionsWhenOlderRowHasEmptyEditHistory() {
+        val legacy = entry().copy(
+            uuid = "legacy-uuid",
+            detectedEdit = "Привет, Дима!",
+            detectedEditAtMs = 1_765_274_420_000L,
+            dataset = app.murmur.core.store.DatasetMark(target = "Привет, Дима!!", manualEditedAtMs = 1_765_274_480_000L),
+            editHistory = emptyList(),
+        )
+        val json = Json.parseToJsonElement(DatasetRecord.build(legacy, "inst-1", "1.0.0", null).decodeToString()).jsonObject
+        val versions = json["versions"]!!.jsonArray
+        assertEquals(
+            listOf(TextEdit.ASR, TextEdit.MODEL, TextEdit.FIELD_AUTO, TextEdit.HISTORY_MANUAL),
+            versions.map { it.jsonObject["source"]!!.jsonPrimitive.content },
+        )
     }
 }

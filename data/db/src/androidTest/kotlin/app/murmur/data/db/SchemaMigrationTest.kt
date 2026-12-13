@@ -84,10 +84,19 @@ class SchemaMigrationTest {
             assertNull(old.context)
             assertNull(old.uuid)
             assertNull(old.dataset)
-            runBlocking { repo.setDataset(old.id, true) }
+            assertNull(old.detectedEdit)
+            assertNull(old.detectedEditAtMs)
+            assertEquals(emptyList<app.murmur.core.store.TextEdit>(), old.editHistory)
+            runBlocking {
+                repo.recordDetectedEdit(old.id, "Привет!", 1763460010000L)
+                repo.setDataset(old.id, true)
+            }
             val marked = runBlocking { repo.entry(old.id).first() }!!
             assertNotNull(marked.uuid)
             assertNotNull(marked.dataset)
+            assertEquals("Привет!", marked.detectedEdit)
+            assertEquals(1763460010000L, marked.detectedEditAtMs)
+            assertEquals(listOf("asr", "model", "field_auto"), marked.editHistory.map { it.source })
             assertEquals(listOf(old.id), runBlocking { repo.datasetEntries() }.map { it.id })
         } finally {
             room.close()

@@ -13,6 +13,7 @@ import app.murmur.core.store.DictationMetrics
 import app.murmur.core.store.HistoryEntry
 import app.murmur.core.store.HistoryRepository
 import app.murmur.core.store.MetricsRepository
+import app.murmur.core.store.TextEdit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -48,7 +49,14 @@ class RoomHistoryRepository(
         dao.search(SearchText.pattern(query), pkg).map { rows -> rows.map { it.toEntry() } }
 
     /** The id of [entry] is ignored: Room assigns it. */
-    override suspend fun insert(entry: HistoryEntry): EntryId = withContext(io) { EntryId(dao.insert(entry.toRow(id = 0))) }
+    override suspend fun insert(entry: HistoryEntry): EntryId = withContext(io) {
+        val seeded = if (entry.editHistory.isEmpty()) {
+            entry.copy(editHistory = TextEdit.seed(entry.rawText, entry.finalText, entry.createdAt.toEpochMilli()))
+        } else {
+            entry
+        }
+        EntryId(dao.insert(seeded.toRow(id = 0)))
+    }
 
     /**
      * Re-polish and late fields; keeps the row's pending-delete flag (an entry deleted meanwhile stays deleted), its
@@ -59,14 +67,25 @@ class RoomHistoryRepository(
             val current = dao.row(entry.id.value) ?: return@withTransaction
             val row = entry.toRow(pendingDelete = current.pendingDelete)
             val changed = row.finalText != current.finalText || row.rawText != current.rawText || row.contextJson != current.contextJson
+            val history = historyOf(current)
+            val updatedHistory = if (row.finalText != null && row.finalText != current.finalText) {
+                history + TextEdit(TextEdit.MODEL, row.finalText, System.currentTimeMillis())
+            } else {
+                history
+            }
             dao.update(
                 row.copy(
                     uuid = current.uuid,
                     dataset = current.dataset,
                     datasetTarget = current.datasetTarget,
+                    manualEditedAtMs = current.manualEditedAtMs,
+                    detectedEdit = current.detectedEdit,
+                    detectedEditAtMs = current.detectedEditAtMs,
+                    editHistoryJson = updatedHistory.takeIf { it.isNotEmpty() }?.let(TextEdit::encodeList),
                     uploadedHash = current.uploadedHash.takeUnless { changed },
                     uploadedAtMs = current.uploadedAtMs,
                     uploadError = current.uploadError,
+                    searchText = SearchText.of(row.finalText, row.rawText, current.detectedEdit),
                 ),
             )
         }
@@ -76,8 +95,43 @@ class RoomHistoryRepository(
         r.copy(uuid = r.uuid ?: UUID.randomUUID().toString(), dataset = marked)
     }
 
-    override suspend fun setTarget(id: EntryId, target: String?) = edit(id) { r ->
-        r.copy(datasetTarget = target?.takeIf { it != r.finalText }, uploadedHash = null, uploadError = null)
+    override suspend fun setTarget(id: EntryId, target: String?, atMs: Long) = edit(id) { r ->
+        val effective = target?.takeIf { r.detectedEdit != null || it != r.finalText }
+        val history = historyOf(r)
+        val updatedHistory = if (effective != null && history.lastOrNull { it.source == TextEdit.HISTORY_MANUAL }?.text != effective) {
+            history + TextEdit(TextEdit.HISTORY_MANUAL, effective, atMs)
+        } else {
+            history
+        }
+        r.copy(
+            datasetTarget = effective,
+            manualEditedAtMs = if (effective != null) atMs else null,
+            editHistoryJson = updatedHistory.takeIf { it.isNotEmpty() }?.let(TextEdit::encodeList),
+            uploadedHash = null,
+            uploadError = null,
+        )
+    }
+
+    override suspend fun recordDetectedEdit(id: EntryId, text: String, atMs: Long) = edit(id) { r ->
+        val history = historyOf(r)
+        val updatedHistory = if (history.lastOrNull { it.source == TextEdit.FIELD_AUTO }?.text != text) {
+            history + TextEdit(TextEdit.FIELD_AUTO, text, atMs)
+        } else {
+            history
+        }
+        r.copy(
+            detectedEdit = text,
+            detectedEditAtMs = atMs,
+            editHistoryJson = updatedHistory.takeIf { it.isNotEmpty() }?.let(TextEdit::encodeList),
+            uploadedHash = if (r.dataset) null else r.uploadedHash,
+            uploadError = if (r.dataset) null else r.uploadError,
+            searchText = SearchText.of(r.finalText, r.rawText, text),
+        )
+    }
+
+    private fun historyOf(r: HistoryRow): List<TextEdit> {
+        val decoded = TextEdit.decodeList(r.editHistoryJson)
+        return if (decoded.isNotEmpty()) decoded else TextEdit.seed(r.rawText, r.finalText, r.createdAtMs)
     }
 
     override suspend fun datasetEntries(): List<HistoryEntry> = withContext(io) { dao.datasetRows().map { it.toEntry() } }

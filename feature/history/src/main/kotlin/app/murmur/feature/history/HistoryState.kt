@@ -5,6 +5,7 @@ import app.murmur.core.model.EntryId
 import app.murmur.core.model.MurmurError
 import app.murmur.core.store.EntryStatus
 import app.murmur.core.store.HistoryEntry
+import app.murmur.core.store.TargetSource
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
@@ -119,8 +120,11 @@ data class DetailUiState(
     val canRetry: Boolean get() = failed && audio is AudioUi.Ready && busy == null
     val canRepolish: Boolean get() = !entry?.rawText.isNullOrBlank() && busy == null
     val inDataset: Boolean get() = entry?.dataset != null
-    /** The expected text of a dataset entry: the user's edit, else the final text. */
-    val target: String get() = entry?.dataset?.target ?: entry?.finalText.orEmpty()
+    /** The expected text of a dataset entry: manual edit, else detected edit, else the final text. */
+    val target: String get() = entry?.effectiveTarget.orEmpty()
+    val targetSource: TargetSource get() = entry?.targetSource ?: TargetSource.MODEL
+    val detectedEdit: String? get() = entry?.detectedEdit
+    val edited: Boolean get() = targetSource != TargetSource.MODEL
 }
 
 data class ModelLine(val name: String, val unit: ComputeUnit)

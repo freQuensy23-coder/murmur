@@ -16,6 +16,7 @@ import app.murmur.core.store.EntryStatus
 import app.murmur.core.store.HistoryEntry
 import app.murmur.core.store.InsertMethod
 import app.murmur.core.store.ModelUse
+import app.murmur.core.store.TextEdit
 import app.murmur.core.store.Timings
 import app.murmur.core.store.Words
 import kotlinx.serialization.builtins.MapSerializer
@@ -33,7 +34,8 @@ internal object SearchText {
     fun fold(s: String): String = Words.fold(s)
 
     /** Final and original joined by a separator no query contains, so a match never spans the two. */
-    fun of(finalText: String?, rawText: String?): String = fold(listOfNotNull(finalText, rawText).joinToString("\u001F"))
+    fun of(finalText: String?, rawText: String?, detectedEdit: String? = null): String =
+        fold(listOfNotNull(finalText, rawText, detectedEdit).joinToString("\u001F"))
 
     /** LIKE pattern for "contains [query]" with '%', '_' and '\' taken literally (ESCAPE '\'). */
     fun pattern(query: String): String {
@@ -81,11 +83,15 @@ internal fun HistoryEntry.toRow(id: Long = this.id.value, pendingDelete: Boolean
     uuid = uuid,
     dataset = dataset != null,
     datasetTarget = dataset?.target,
+    manualEditedAtMs = dataset?.manualEditedAtMs,
+    detectedEdit = detectedEdit,
+    detectedEditAtMs = detectedEditAtMs,
+    editHistoryJson = editHistory.takeIf { it.isNotEmpty() }?.let(TextEdit::encodeList),
     uploadedHash = dataset?.uploadedHash,
     uploadedAtMs = dataset?.uploadedAtMs,
     uploadError = dataset?.uploadError,
     pendingDelete = pendingDelete,
-    searchText = SearchText.of(finalText, rawText),
+    searchText = SearchText.of(finalText, rawText, detectedEdit),
 )
 
 internal fun HistoryRow.toEntry() = HistoryEntry(
@@ -108,7 +114,10 @@ internal fun HistoryRow.toEntry() = HistoryEntry(
     contextWords = contextWords,
     context = contextJson?.let(EntryContext::fromJson),
     uuid = uuid,
-    dataset = if (dataset) DatasetMark(datasetTarget, uploadedHash, uploadedAtMs, uploadError) else null,
+    dataset = if (dataset) DatasetMark(datasetTarget, uploadedHash, uploadedAtMs, uploadError, manualEditedAtMs) else null,
+    detectedEdit = detectedEdit,
+    detectedEditAtMs = detectedEditAtMs,
+    editHistory = TextEdit.decodeList(editHistoryJson),
 )
 
 internal fun HistoryRow.audioRef(): AudioRef? =

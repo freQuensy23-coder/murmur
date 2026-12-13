@@ -58,6 +58,7 @@ import app.murmur.infer.api.BinderTimeouts
 import app.murmur.platform.a11y.A11yBridge
 import app.murmur.platform.a11y.A11yStatus
 import app.murmur.platform.a11y.BridgedInserter
+import app.murmur.platform.a11y.BridgedPostInsertObserver
 import app.murmur.platform.a11y.BridgedTargetReader
 import app.murmur.platform.audio.AndroidAudioCapture
 import app.murmur.platform.audio.AndroidStatusNotifier
@@ -223,7 +224,7 @@ class AppContainer(private val context: Context) {
                 context = DefaultContextAssembler(), renderer = renderer, guard = guard, prompts = prompts,
                 history = history, metrics = metrics, audioStore = audioStore, feedback = feedback, memory = memory,
                 unitHealth = unitHealth, navigator = navigator, permissions = permissions, deliveryMetrics = DefaultDeliveryMetrics(),
-                system = system, exits = exits,
+                system = system, exits = exits, editObserver = BridgedPostInsertObserver(),
             ),
             appScope,
             onInternalError = { android.util.Log.e("MurmurDictation", internalErrorLine(it)) },

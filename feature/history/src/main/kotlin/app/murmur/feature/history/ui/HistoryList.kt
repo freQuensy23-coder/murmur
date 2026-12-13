@@ -124,6 +124,8 @@ object HistoryTags {
     const val TARGET_FIELD = "history-target-field"
     const val TARGET_SAVE = "history-target-save"
     const val TARGET_TEXT = "history-target-text"
+    const val TARGET_LABEL = "history-target-label"
+    const val DETECTED_EDIT = "history-detected-edit"
     fun row(id: EntryId) = "history-row-${id.value}"
 }
 

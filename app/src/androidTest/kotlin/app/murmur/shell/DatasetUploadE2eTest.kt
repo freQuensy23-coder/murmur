@@ -85,6 +85,7 @@ class DatasetUploadE2eTest {
         app.settings.update { it.copy(onboardingDone = true) }
 
         val id = app.history.insert(entry(app))
+        app.history.recordDetectedEdit(id, DETECTED_EDIT, System.currentTimeMillis())
         scenario = ActivityScenario.launch(DeepLink.intent(Device.context, DeepLink.Entry(id)))
         compose.waitForTag("detail-entry-${id.value}")
 
@@ -96,8 +97,9 @@ class DatasetUploadE2eTest {
         compose.onNodeWithTag(HistoryTags.DATASET_TOGGLE).performScrollTo().performClick()
         compose.waitForTag(HistoryTags.EDIT_TARGET)
         Device.waitFor(5_000, "the entry in the dataset") { runBlocking { app.history.entry(id).first()?.dataset != null } }
-        compose.onNodeWithTag(HistoryTags.DATASET_TOGGLE).performScrollTo()
-        Device.shot("dataset-2-marked")
+        compose.waitForTag(HistoryTags.TARGET_LABEL)
+        compose.onNodeWithTag(HistoryTags.TARGET_TEXT).performScrollTo()
+        Device.shot("dataset-2-detected")
 
         compose.onNodeWithTag(HistoryTags.EDIT_TARGET).performScrollTo().performClick()
         compose.waitForTag(HistoryTags.TARGET_FIELD)
@@ -116,8 +118,9 @@ class DatasetUploadE2eTest {
         }
         val stored = app.history.entry(id).first()!!
         assertEquals("upload error ${stored.dataset?.uploadError}", UploadState.UPLOADED, stored.dataset!!.uploadState)
+        assertEquals(DETECTED_EDIT, stored.detectedEdit)
         compose.waitForTag(HistoryTags.UPLOAD_STATUS)
-        compose.onNodeWithTag(HistoryTags.DATASET_TOGGLE).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(HistoryTags.DETECTED_EDIT).performScrollTo().assertIsDisplayed()
         Device.shot("dataset-4-uploaded")
 
         val install = sync.installId()
@@ -125,7 +128,7 @@ class DatasetUploadE2eTest {
         val ext = DatasetUploader.extensionOf(stored.audio!!.path)
         val dir = File(Device.context.getExternalFilesDir(null), "dataset-e2e").apply { mkdirs() }
         File(dir, "keys.txt").writeText(
-            listOf(DatasetRecord.audioKey(install, uuid, ext), DatasetRecord.recordKey(install, uuid), TARGET).joinToString("\n"),
+            listOf(DatasetRecord.audioKey(install, uuid, ext), DatasetRecord.recordKey(install, uuid), TARGET, DETECTED_EDIT).joinToString("\n"),
         )
         assertEquals(DatasetUploader.Result.Done(0, 1, 0, false), sync.runOnce())
     }
@@ -176,6 +179,7 @@ class DatasetUploadE2eTest {
     }
 
     private companion object {
+        const val DETECTED_EDIT = "Да, созвон в понедельник в 10:00 подходит"
         const val TARGET = "Да, созвон в понедельник в 10:00 подходит."
     }
 }

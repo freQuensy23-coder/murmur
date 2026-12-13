@@ -156,7 +156,9 @@
     <string name="hist_dataset_failed">Сохранена · загрузка не удалась, повтор позже</string>
     <string name="hist_dataset_uploaded">Сохранена · загружена %1$s</string>
     <string name="hist_target">Ожидаемый текст</string>
-    <string name="hist_target_edited">Ожидаемый текст (изменён)</string>
+    <string name="hist_target_edited">Ожидаемый текст (изменён вручную)</string>
+    <string name="hist_target_detected">Ожидаемый текст (правка в поле)</string>
+    <string name="hist_detected_edit">Правка в поле</string>
     <string name="hist_edit_text">Изменить текст</string>
     <string name="hist_save">Сохранить</string>
     <string name="hist_row_dataset_queued">Датасет</string>

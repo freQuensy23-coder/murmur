@@ -3,6 +3,7 @@ package app.murmur
 import android.app.Application
 import app.murmur.core.dictation.DictationOrchestrator
 import app.murmur.core.dictation.UserInput
+import app.murmur.core.store.HistoryRepository
 import app.murmur.core.store.SettingsRepository
 import app.murmur.data.dataset.AndroidDatasetSync
 import app.murmur.data.dataset.DatasetHost
@@ -32,6 +33,7 @@ class MurmurApp : Application(), A11yServiceHost, ModelJobHost, StatusActionHand
 
     override val dictation: DictationOrchestrator get() = main().orchestrator
     override val settings: SettingsRepository get() = main().settings
+    override val history: HistoryRepository get() = main().history
     override val modelDownloads: ModelDownloads get() = main().modelDownloads
     override val datasetSync: AndroidDatasetSync? get() = container?.datasetSync
     override fun onServiceState(connected: Boolean) {
