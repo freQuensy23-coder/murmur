@@ -15,6 +15,9 @@ import app.murmur.core.store.ModelUse
 import app.murmur.core.store.Timings
 import app.murmur.core.store.UploadState
 import app.murmur.core.store.uploadState
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequest
+import app.murmur.testing.FakeClock
 import app.murmur.testing.InMemoryHistoryRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -173,6 +176,29 @@ class DatasetUploaderTest {
         assertEquals(java.time.Duration.ofHours(13).toMillis(), AndroidDatasetSync.delayToDailyRun(morning, zone))
         val late = Instant.parse("2026-12-09T21:30:00Z")
         assertEquals(java.time.Duration.ofMinutes(23 * 60 + 30).toMillis(), AndroidDatasetSync.delayToDailyRun(late, zone))
+    }
+
+    @Test
+    fun rescheduleDailyUpdatesWorkWithRecalculatedDelayForNewZone() {
+        val instant = Instant.parse("2026-12-09T10:00:00Z")
+        val clock = FakeClock(instant, java.time.ZoneId.of("UTC"))
+        val calls = mutableListOf<Triple<String, ExistingPeriodicWorkPolicy, PeriodicWorkRequest>>()
+        val record: (String, ExistingPeriodicWorkPolicy, PeriodicWorkRequest) -> Unit = { name, policy, req ->
+            calls += Triple(name, policy, req)
+        }
+
+        AndroidDatasetSync.scheduleDaily(ExistingPeriodicWorkPolicy.KEEP, clock, record)
+        assertEquals(1, calls.size)
+        assertEquals(AndroidDatasetSync.DAILY, calls[0].first)
+        assertEquals(ExistingPeriodicWorkPolicy.KEEP, calls[0].second)
+        assertEquals(java.time.Duration.ofHours(13).toMillis(), calls[0].third.workSpec.initialDelay)
+
+        clock.zoneId = java.time.ZoneId.of("Asia/Tokyo")
+        AndroidDatasetSync.scheduleDaily(ExistingPeriodicWorkPolicy.UPDATE, clock, record)
+        assertEquals(2, calls.size)
+        assertEquals(AndroidDatasetSync.DAILY, calls[1].first)
+        assertEquals(ExistingPeriodicWorkPolicy.UPDATE, calls[1].second)
+        assertEquals(java.time.Duration.ofHours(4).toMillis(), calls[1].third.workSpec.initialDelay)
     }
 
     @Test

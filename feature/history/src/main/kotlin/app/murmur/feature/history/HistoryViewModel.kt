@@ -136,14 +136,13 @@ class HistoryViewModel(
     }
 
     private val listBase: Flow<HistoryUiState> = combine(entries, now, retention, selection, pending) { load, n, days, sel, p ->
+        val list = (load as? Load.Ok)?.entries.orEmpty()
         val mode = when {
-            days <= 0 -> ListMode.OFF
             load is Load.Loading -> ListMode.LOADING
             load is Load.Failed -> ListMode.ERROR
-            (load as Load.Ok).entries.isEmpty() -> ListMode.EMPTY
+            list.isEmpty() -> if (days <= 0) ListMode.OFF else ListMode.EMPTY
             else -> ListMode.LIST
         }
-        val list = (load as? Load.Ok)?.entries.orEmpty()
         HistoryUiState(
             mode = mode,
             retentionDays = days,

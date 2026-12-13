@@ -312,9 +312,14 @@ private fun DayList(
 @Composable
 private fun RetentionNote(days: Int) {
     val c = MurmurTheme.colors
+    val note = if (days > 0) {
+        pluralStringResource(R.plurals.hist_retention_line, days, days)
+    } else {
+        stringResource(R.string.hist_retention_off_note)
+    }
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(MurmurIcons.clock, null, tint = c.ink3, modifier = Modifier.padding(top = 1.dp).size(16.dp))
-        Text(pluralStringResource(R.plurals.hist_retention_line, days, days), style = MurmurTheme.type.rowSub, color = c.ink3)
+        Text(note, style = MurmurTheme.type.rowSub, color = c.ink3)
     }
 }
 
@@ -472,7 +477,7 @@ private fun SearchHeader(search: SearchUiState, retentionDays: Int, vm: HistoryV
         SearchField(
             query = search.query,
             onQueryChange = vm::setQuery,
-            hint = pluralStringResource(R.plurals.hist_search_hint, retentionDays.coerceAtLeast(1), retentionDays.coerceAtLeast(1)),
+            hint = if (retentionDays > 0) pluralStringResource(R.plurals.hist_search_hint, retentionDays, retentionDays) else stringResource(R.string.hist_search_cd),
             active = true,
             onBack = vm::closeSearch,
             focusRequester = focus,

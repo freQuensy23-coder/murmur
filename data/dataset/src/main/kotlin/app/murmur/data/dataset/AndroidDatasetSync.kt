@@ -1,6 +1,8 @@
 package app.murmur.data.dataset
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -8,10 +10,12 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.murmur.core.model.MurmurClock
+import app.murmur.core.model.SystemMurmurClock
 import app.murmur.core.store.DatasetStatus
 import app.murmur.core.store.DatasetSync
 import app.murmur.core.store.HistoryRepository
@@ -74,6 +78,7 @@ class AndroidDatasetSync(
     }
 
     fun start() {
+        active = this
         scope.launch(Dispatchers.IO) { refreshCredentials() }
         scope.launch {
             history.entries().collect { list ->
@@ -87,12 +92,17 @@ class AndroidDatasetSync(
                 }
             }
         }
-        val daily = PeriodicWorkRequestBuilder<DatasetWorker>(1, TimeUnit.DAYS, FLEX_HOURS, TimeUnit.HOURS)
-            .setConstraints(network)
-            .setInitialDelay(delayToDailyRun(clock.now(), clock.zone()), TimeUnit.MILLISECONDS)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_MINUTES, TimeUnit.MINUTES)
-            .build()
-        work.enqueueUniquePeriodicWork(DAILY, ExistingPeriodicWorkPolicy.KEEP, daily)
+        enqueueDaily(ExistingPeriodicWorkPolicy.KEEP)
+    }
+
+    fun rescheduleDaily() {
+        enqueueDaily(ExistingPeriodicWorkPolicy.UPDATE)
+    }
+
+    private fun enqueueDaily(policy: ExistingPeriodicWorkPolicy) {
+        scheduleDaily(policy, clock) { name, p, request ->
+            work.enqueueUniquePeriodicWork(name, p, request)
+        }
     }
 
     override fun uploadNow() {
@@ -120,8 +130,6 @@ class AndroidDatasetSync(
         _status.update { it.copy(accessKeyId = c?.accessKeyId, hasSecret = c != null, lastUploadMs = last) }
     }
 
-    private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-
     companion object {
         const val ENDPOINT = "https://s3.yane.gay"
         const val REGION = "garage"
@@ -132,11 +140,50 @@ class AndroidDatasetSync(
         const val BACKOFF_MINUTES = 30L
         val DAILY_AT: LocalTime = LocalTime.of(23, 0)
 
+        @Volatile
+        internal var active: AndroidDatasetSync? = null
+
+        private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
         fun delayToDailyRun(now: Instant, zone: ZoneId, at: LocalTime = DAILY_AT): Long {
             val today = LocalDate.ofInstant(now, zone)
             var next = today.atTime(at).atZone(zone).toInstant()
             if (!next.isAfter(now)) next = today.plusDays(1).atTime(at).atZone(zone).toInstant()
             return Duration.between(now, next).toMillis()
+        }
+
+        internal fun dailyWorkRequest(now: Instant, zone: ZoneId): PeriodicWorkRequest =
+            PeriodicWorkRequestBuilder<DatasetWorker>(1, TimeUnit.DAYS, FLEX_HOURS, TimeUnit.HOURS)
+                .setConstraints(network)
+                .setInitialDelay(delayToDailyRun(now, zone), TimeUnit.MILLISECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_MINUTES, TimeUnit.MINUTES)
+                .build()
+
+        internal fun scheduleDaily(
+            policy: ExistingPeriodicWorkPolicy,
+            clock: MurmurClock,
+            enqueue: (String, ExistingPeriodicWorkPolicy, PeriodicWorkRequest) -> Unit,
+        ) {
+            enqueue(DAILY, policy, dailyWorkRequest(clock.now(), clock.zone()))
+        }
+
+        fun rescheduleDaily(context: Context, clock: MurmurClock = SystemMurmurClock) {
+            val wm = WorkManager.getInstance(context.applicationContext)
+            scheduleDaily(ExistingPeriodicWorkPolicy.UPDATE, clock) { name, policy, request ->
+                wm.enqueueUniquePeriodicWork(name, policy, request)
+            }
+        }
+    }
+}
+
+class DatasetClockChangeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_TIMEZONE_CHANGED && intent.action != Intent.ACTION_TIME_CHANGED) return
+        val sync = AndroidDatasetSync.active ?: (context.applicationContext as? DatasetHost)?.datasetSync
+        if (sync != null) {
+            sync.rescheduleDaily()
+        } else {
+            AndroidDatasetSync.rescheduleDaily(context.applicationContext)
         }
     }
 }

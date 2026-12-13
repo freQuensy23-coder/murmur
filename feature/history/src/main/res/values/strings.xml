@@ -51,6 +51,7 @@
     <!-- no frame: retention "Don't keep history" -->
     <string name="hist_off_title">History is off</string>
     <string name="hist_off_body">You chose “Don\'t keep history”. Text is copied and inserted, nothing is saved on this phone.</string>
+    <string name="hist_retention_off_note">History is off. Only entries kept for the dataset stay here.</string>
     <string name="hist_error_title">Couldn\'t open history</string>
     <string name="hist_error_body">Your dictations could not be read just now.</string>
     <string name="hist_retry">Retry</string>

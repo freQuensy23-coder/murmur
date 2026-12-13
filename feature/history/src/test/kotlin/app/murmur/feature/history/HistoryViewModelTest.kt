@@ -218,6 +218,42 @@ class HistoryViewModelTest {
     }
 
     @Test
+    fun retentionZeroKeepsMarkedDatasetEntriesManageable() = runTest {
+        val w = World()
+        val vm = setUp(w, fixedClock(), seed = false)
+        val entry = Wp16HistoryFixture.entry(Wp16HistoryFixture.ITEMS[0], Wp16HistoryFixture.NOW, null)
+        var id = EntryId(0)
+        backgroundScope.launch {
+            id = w.history.insert(entry)
+            w.history.setDataset(id, true)
+        }
+        runCurrent()
+
+        w.settings.edit { it.copy(retentionDays = 0) }
+        runCurrent()
+        val s = vm.state.value
+        assertEquals(ListMode.LIST, s.mode)
+        assertEquals(0, s.retentionDays)
+        assertEquals(1, s.days.size)
+        assertFalse(s.days.single().deletesTonight)
+        assertEquals(id, s.days.single().rows.single().id)
+
+        vm.open(id)
+        runCurrent()
+        assertTrue(vm.detail.value!!.inDataset)
+        assertNull(vm.detail.value!!.deletesAt)
+
+        vm.setDataset(id, false)
+        runCurrent()
+        assertFalse(vm.detail.value!!.inDataset)
+
+        vm.delete(setOf(id))
+        runCurrent()
+        assertEquals(ListMode.OFF, vm.state.value.mode)
+        assertTrue(vm.state.value.days.isEmpty())
+    }
+
+    @Test
     fun aRepositoryErrorShowsTheErrorStateAndRetryReloads() = runTest {
         val w = World()
         var fail = true
