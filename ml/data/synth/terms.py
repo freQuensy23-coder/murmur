@@ -45,6 +45,7 @@ WELL_KNOWN = {
     "Google Drive", "Google Meet", "Teams", "Outlook", "Word", "Dropbox", "Bitbucket", "Stack Overflow", "Postman",
     "Swagger", "GraphQL", "gRPC", "WebSocket", "Redux", "Vue", "Angular", "Next.js", "Spring", "Laravel", "Unity",
     "agent", "ETA", "CDN", "Google Play",
+    "NPU", "S3", "OCR", "TTS", "ASR", "DB", "SLA", "TTL", "MCP", "GCP", "ONNX", "Linear",
 }
 
 

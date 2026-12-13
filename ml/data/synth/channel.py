@@ -52,6 +52,117 @@ SHORT_SWAPS = {
 }
 _LAT_RUN_MIN = 3
 
+RU_TECH_FORMS: dict[str, tuple[str, ...]] = {
+    "gpu": ("ГПУ", "ГПО", "джипию", "гпю", "джи пи ю"),
+    "cpu": ("ЦПУ", "сипию", "цпю", "си пи ю"),
+    "npu": ("НПУ", "энпию", "эн пи ю"),
+    "api": ("апи", "эйпиай", "эй пи ай", "АПИ"),
+    "vpn": ("впн", "випиэн", "ви пи эн", "ВПН"),
+    "s3": ("эс три", "эст 3", "с3", "эс 3"),
+    "pr": ("пиар", "пи ар", "пр"),
+    "ci": ("сиай", "си ай"),
+    "cd": ("сиди", "си ди"),
+    "llm": ("элэлэм", "эл эм", "ллм", "ЛЛМ"),
+    "json": ("джейсон", "жсон", "джсон"),
+    "sql": ("эскьюэль", "эскьюэл", "сиквел", "сиквэл", "эс кью эль"),
+    "apk": ("апк", "апка", "эй пи кей", "АПК"),
+    "ocr": ("осиар", "о си ар", "оср", "ОСР"),
+    "tts": ("ттс", "титиэс", "ти ти эс", "ТТС"),
+    "asr": ("аср", "эйэсар", "эй эс ар", "АСР"),
+    "ram": ("рам", "рэм", "РАМ"),
+    "sdk": ("эсдэка", "эс ди кей", "сдк", "СДК"),
+    "ui": ("юай", "ю ай"),
+    "ux": ("юикс", "ю икс"),
+    "db": ("дб", "диби", "ди би"),
+    "http": ("эйчтитипи", "хттп"),
+    "https": ("эйчтитипиэс", "хттпс"),
+    "ssh": ("эсэсэйч", "эс эс эйч", "ссх"),
+    "git": ("гит", "гита"),
+    "docker": ("докер", "докир"),
+    "slack": ("слаг", "слэк", "слак"),
+    "jira": ("джира", "жира"),
+    "telegram": ("телеграм", "телеграмм"),
+    "python": ("питон", "пайтон"),
+    "android": ("андроид", "андройд"),
+    "ios": ("айос", "иос", "ай ос"),
+    "cli": ("сиэлай", "кли", "си эл ай"),
+    "yaml": ("ямл", "ямал"),
+    "oauth": ("оаут", "о аус", "оауз"),
+    "oom": ("оом", "о о эм"),
+    "sla": ("эсэлэй", "сла", "эс эл эй"),
+    "ttl": ("титиэл", "ттл", "ти ти эл"),
+    "mcp": ("эмсипи", "мсп", "эм си пи"),
+    "rag": ("раг", "рэг", "РАГ"),
+    "ide": ("айди", "иде", "ай ди и"),
+    "url": ("урл", "юарэл", "ю ар эл"),
+    "dns": ("днс", "диэнэс", "ди эн эс", "ДНС"),
+    "tls": ("тлс", "тиэлэс", "ти эл эс"),
+    "aws": ("авс", "эй дабл ю эс", "АВС"),
+    "gcp": ("джисипи", "гсп", "джи си пи"),
+    "cuda": ("куда", "кьюда"),
+    "pytorch": ("пайторч", "питорч", "пай торч"),
+    "onnx": ("оннкс", "оникс", "онкс"),
+    "redis": ("редис", "рэдис"),
+    "postgres": ("постгрес", "позгрес", "постгрэс"),
+    "postgresql": ("постгрес", "постгрескьюэль"),
+    "linux": ("линукс", "линокс"),
+    "github": ("гитхаб", "гит хаб"),
+    "gitlab": ("гитлаб", "гит лаб"),
+    "chrome": ("хром", "хрома"),
+    "gmail": ("джимейл", "гмейл", "джимэйл"),
+    "zoom": ("зум", "зума"),
+    "notion": ("ноушн", "ношен", "ноушен"),
+    "linear": ("линеар", "линиар"),
+    "figma": ("фигма", "фигму"),
+    "kubernetes": ("кубернетес", "кубернец", "кубернетис"),
+    "kafka": ("кафка", "кавка"),
+    "grafana": ("графана", "графано"),
+    "nginx": ("энджинкс", "инжинкс", "нжинкс"),
+    "terraform": ("терраформ", "тераформ"),
+    "react": ("реакт", "риакт"),
+    "kotlin": ("котлин", "котлине"),
+    "swift": ("свифт", "свифта"),
+    "rust": ("раст", "раста"),
+    "vram": ("врам", "вирам"),
+    "jwt": ("джейвити", "джвт"),
+    "ssl": ("эсэсэл", "ссл"),
+    "csv": ("сиэсви", "цсв"),
+    "pdf": ("пдф", "пидиэф"),
+    "xml": ("иксэмэл", "хмл"),
+    "html": ("эйчтиэмэл", "хтмл"),
+    "css": ("сиэсэс", "цсс"),
+}
+_LAT_TECH_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])([A-Za-z][A-Za-z0-9]{1,15})(?![A-Za-z0-9_])")
+_GIGAAM_COMMA_CONJ = re.compile(
+    r",\s+(?=(?:что|чтобы|котор[а-яё]+|если|когда|где|но|пожалуйста)\b)",
+    re.I,
+)
+
+
+def ru_tech_forms(term: str) -> tuple[str, ...]:
+    return RU_TECH_FORMS.get(term.lower(), ())
+
+
+def is_ru_tech_form(term: str, form: str) -> bool:
+    forms = ru_tech_forms(term)
+    if not forms:
+        return False
+    f = re.sub(r"\s+", " ", form.strip().lower())
+    return any(f == x.lower() for x in forms)
+
+
+def find_secondary_tech_terms(text: str, skip: tuple[str, ...] = ()) -> list[dict]:
+    skip_low = {s.lower() for s in skip if s}
+    seen: set[str] = set()
+    out: list[dict] = []
+    for m in _LAT_TECH_TOKEN_RE.finditer(text):
+        tok = m.group(1)
+        low = tok.lower()
+        if low in RU_TECH_FORMS and low not in skip_low and low not in seen:
+            seen.add(low)
+            out.append({"text": tok, "category": "well_known_tech"})
+    return out
+
 
 def _fw(w: str) -> str:
     return T.norm_word(w).replace("’", "'")
@@ -246,7 +357,7 @@ class Channel:
 
     # ------------------------------------------------------------------ run
     def transcribe(self, spoken: str, target: str, lang: str, model: str, terms: list[dict], seed: int,
-                   severity: float) -> tuple[str, list[str]]:
+                   severity: float, skip_secondary: tuple[str, ...] = ()) -> tuple[str, list[str]]:
         """terms: [{"text", "category"}] Latin terms present in `spoken` (the channel may mangle them)."""
         r = random.Random(seed)
         if self.nm is None:
@@ -254,7 +365,10 @@ class Channel:
             # punctuation and casing are projected from the punctuated spoken text (what the audio supports),
             # not from the edited target
             out = AN.noise(_strip_punct(spoken), spoken, lang, model, min(1.0, severity / 2), r, entities=ents)
-            return out.hyp, [_fmt_op(o) for o in out.ops]
+            hyp, evs = out.hyp, [_fmt_op(o) for o in out.ops]
+            hyp = self._mangle_secondary_tech(hyp, lang, model, evs, r, severity, skip_secondary)
+            hyp = self._gigaam_punct(hyp, model, lang, evs, r, severity)
+            return hyp, evs
         text = spoken
         ev = []
         if r.random() < self._digit_rate(model):
@@ -274,7 +388,71 @@ class Channel:
             hyp, evs = sim.hypothesis, ev + list(sim.events)
         else:
             hyp, evs = self._simulate_segments(segs, model, nterms, seed, severity, ev)
-        return self._final_style(hyp, spoken, model, lang, evs, r), evs
+        hyp = self._final_style(hyp, spoken, model, lang, evs, r)
+        if len(segs) == 1:
+            hyp = self._mangle_secondary_tech(hyp, lang, model, evs, r, severity, skip_secondary)
+        hyp = self._gigaam_punct(hyp, model, lang, evs, r, severity)
+        return hyp, evs
+
+    def _mangle_secondary_tech(self, hyp: str, lang: str, model: str, events: list[str], r: random.Random,
+                               severity: float, skip: tuple[str, ...] = ()) -> str:
+        if lang not in ("ru", "mixed") or not hyp or any(e in ("empty", "foreign_script") for e in events):
+            return hyp
+        is_ru_only = any(h in model for h in RU_ONLY_HINTS)
+        prob = min(0.88, 0.78 * max(0.7, severity)) if is_ru_only else min(0.45, 0.30 * max(0.5, severity))
+        skip_low = {s.lower() for s in skip if s}
+        lower_only = self.is_lowercase_engine(model) or "style:lowercase" in events
+
+        def repl(m: re.Match) -> str:
+            tok = m.group(1)
+            low = tok.lower()
+            if low in skip_low or low not in RU_TECH_FORMS:
+                return tok
+            if r.random() >= prob:
+                return tok
+            form = r.choice(RU_TECH_FORMS[low])
+            if lower_only:
+                form = form.lower()
+            events.append(f"term:{tok}->{form}:ru_tech")
+            return form
+
+        return _LAT_TECH_TOKEN_RE.sub(repl, hyp)
+
+    def _gigaam_punct(self, hyp: str, model: str, lang: str, events: list[str], r: random.Random,
+                      severity: float) -> str:
+        if "gigaam" not in model or lang not in ("ru", "mixed") or not hyp:
+            return hyp
+        if "style:no_punct" in events or any(e.startswith("tail:") or e in ("empty", "foreign_script") for e in events):
+            return hyp
+        p_comma = min(0.65, 0.45 * max(0.5, severity))
+        if p_comma > 0:
+            dropped = 0
+
+            def drop_comma(m: re.Match) -> str:
+                nonlocal dropped
+                if r.random() < p_comma:
+                    dropped += 1
+                    return " "
+                return m.group(0)
+
+            hyp = _GIGAAM_COMMA_CONJ.sub(drop_comma, hyp)
+            if dropped:
+                events.append(f"punct:drop_comma:{dropped}")
+        if hyp.rstrip().endswith("?") and r.random() < min(0.35, 0.28 * max(0.5, severity)):
+            hyp = hyp.rstrip()[:-1] + "."
+            events.append("punct:q_to_dot")
+        ws = hyp.split(" ")
+        if len(ws) >= 8 and r.random() < min(0.25, 0.18 * max(0.5, severity)):
+            cands = [i for i in range(3, len(ws) - 2)
+                     if ws[i - 1] and ws[i - 1][-1] not in ".!?,;:—-"
+                     and ws[i] and ws[i][0].islower() and re.match(r"[а-яё]{3,}", ws[i])]
+            if cands:
+                idx = r.choice(cands)
+                ws[idx - 1] = ws[idx - 1] + "."
+                ws[idx] = ws[idx][0].upper() + ws[idx][1:]
+                hyp = " ".join(ws)
+                events.append("punct:mid_dot")
+        return hyp
 
     def _edge_drop(self, text: str, model: str, lang: str, r: random.Random) -> tuple[str, str | None]:
         """Streaming recognisers lose the first word far more often than any other (real round trip: Nemotron
