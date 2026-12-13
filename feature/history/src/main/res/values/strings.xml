@@ -35,6 +35,7 @@
     <string name="hist_all_apps">All apps</string>
     <!-- no frame: prefix of a search hit found only in the original transcript -->
     <string name="hist_match_original">Original:</string>
+    <string name="hist_match_detected_edit">Field edit: </string>
     <string name="hist_status_copied">Copied</string>
     <string name="hist_status_failed">Failed</string>
     <string name="hist_failed_nospeech">No speech detected. The recording is kept, so you can try again.</string>

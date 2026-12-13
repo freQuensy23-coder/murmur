@@ -97,7 +97,7 @@ internal class Recorder(
         run: SessionRun, e: HistoryEntry, status: EntryStatus, finalText: String?, rawText: String?, outcome: String?,
         method: InsertMethod?, failureCode: String?, stopToDone: Long?,
     ): EntryId? {
-        if (!keepsHistory(run)) return null
+        if (!keepsHistory(run) && e.dataset == null) return null
         val t = run.transcript
         val updated = e.copy(
             status = status,
@@ -115,8 +115,8 @@ internal class Recorder(
                 llmMs = run.llmMs,
                 ocrMs = null,
             ),
-            contextWords = null,
-            context = run.cleanupContext,
+            contextWords = if (run.cleanupContext != null) null else e.contextWords,
+            context = run.cleanupContext ?: e.context,
         )
         return try { history.update(updated); e.id } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; null }
     }

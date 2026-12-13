@@ -371,7 +371,11 @@ private fun HistoryRowItem(
         EntryStatus.INSERTED -> null
     }
     val failureText = row.failure?.let { failureCopy(it, row.audioKept) }
-    val originalPrefix = if (row.matchIn == MatchIn.ORIGINAL) stringResource(R.string.hist_match_original) else null
+    val originalPrefix = when (row.matchIn) {
+        MatchIn.ORIGINAL -> stringResource(R.string.hist_match_original)
+        MatchIn.DETECTED_EDIT -> stringResource(R.string.hist_match_detected_edit)
+        else -> null
+    }
     val shownText = row.text ?: failureText.orEmpty()
     val selectLabel = stringResource(R.string.hist_select)
     val selectedState = stringResource(R.string.hist_selected_state)

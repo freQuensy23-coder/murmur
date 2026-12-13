@@ -67,12 +67,12 @@ class RoomHistoryRepository(
             val current = dao.row(entry.id.value) ?: return@withTransaction
             val row = entry.toRow(pendingDelete = current.pendingDelete)
             val changed = row.finalText != current.finalText || row.rawText != current.rawText || row.contextJson != current.contextJson
-            val history = historyOf(current)
-            val updatedHistory = if (row.finalText != null && row.finalText != current.finalText) {
-                history + TextEdit(TextEdit.MODEL, row.finalText, System.currentTimeMillis())
-            } else {
-                history
+            val now = System.currentTimeMillis()
+            val added = buildList {
+                if (row.rawText != null && row.rawText != current.rawText) add(TextEdit(TextEdit.ASR, row.rawText, now))
+                if (row.finalText != null && row.finalText != current.finalText) add(TextEdit(TextEdit.MODEL, row.finalText, now))
             }
+            val updatedHistory = historyOf(current) + added
             dao.update(
                 row.copy(
                     uuid = current.uuid,

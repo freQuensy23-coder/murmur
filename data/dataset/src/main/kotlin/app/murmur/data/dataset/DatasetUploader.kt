@@ -3,6 +3,7 @@ package app.murmur.data.dataset
 import app.murmur.core.store.AudioRef
 import app.murmur.core.store.HistoryEntry
 import app.murmur.core.store.HistoryRepository
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
@@ -38,7 +39,9 @@ class DatasetUploader(
         var unchanged = 0
         var failed = 0
         var retry = false
-        for (e in history.datasetEntries()) {
+        for (candidate in history.datasetEntries()) {
+            val e = history.entry(candidate.id).first() ?: continue
+            if (e.dataset == null) continue
             val uuid = e.uuid ?: continue
             try {
                 val audio = audioOf(e)
@@ -47,6 +50,8 @@ class DatasetUploader(
                     unchanged++
                     continue
                 }
+                val live = history.entry(e.id).first()
+                if (live?.dataset == null) continue
                 if (audio != null) put.put(DatasetRecord.audioKey(install, uuid, audio.extension), audio.bytes, audio.contentType)
                 put.put(DatasetRecord.recordKey(install, uuid), DatasetRecord.build(e, install, appVersion, audio), JSON)
                 history.recordUpload(e.id, hash, now())

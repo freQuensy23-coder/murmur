@@ -111,29 +111,46 @@ class MurmurAccessibilityService : AccessibilityService() {
 
     val targetReader = A11yTargetReader(this)
     val inserter = A11yInserter(this)
+    private data class FieldBinding(
+        val windowId: Int?,
+        val imeSessionToken: Long?,
+        val editorFieldId: Int?,
+        val nodeViewId: String?,
+    ) {
+        fun isBound(): Boolean = imeSessionToken != null || nodeViewId != null
+    }
+
     internal val editTracker = PostInsertEditTracker(System::currentTimeMillis)
+    @Volatile private var editFieldBinding: FieldBinding? = null
     private var editDebounceJob: Job? = null
     private var editWindowJob: Job? = null
     val editObserver: PostInsertObserver = object : PostInsertObserver {
         override fun watch(span: InsertedSpan) {
             main.post {
                 if (!connected) return@post
-                editTracker.start(span)
                 editDebounceJob?.cancel()
                 editWindowJob?.cancel()
+                editFieldBinding = null
+                editTracker.start(span)
+                scope?.launch {
+                    val binding = lane.call(null) { captureFieldBinding(span.pkg) }
+                    if (editTracker.activeSession?.entryId != span.entryId) return@launch
+                    val anchored = span.prefixAnchor.isNotEmpty() || span.suffixAnchor.isNotEmpty()
+                    if (binding == null || (!binding.isBound() && !anchored)) {
+                        cancelEditWatch()
+                        return@launch
+                    }
+                    editFieldBinding = binding
+                }
                 editWindowJob = scope?.launch {
                     delay(PostInsertEditTracker.WATCH_WINDOW_MS)
-                    editTracker.cancel()
+                    cancelEditWatch()
                 }
             }
         }
 
         override fun cancel() {
-            editTracker.cancel()
-            main.post {
-                editDebounceJob?.cancel()
-                editWindowJob?.cancel()
-            }
+            cancelEditWatch()
         }
     }
 
@@ -150,7 +167,7 @@ class MurmurAccessibilityService : AccessibilityService() {
         io = Handler(ioThread.looper)
     }
 
-    override fun onCreateInputMethod(): InputMethod = MurmurInputMethod(this, ::requestFocusRead, ::onImeSelectionChanged).also { ime = it }
+    override fun onCreateInputMethod(): InputMethod = MurmurInputMethod(this, ::requestFocusRead, ::onImeSelectionChanged, ::onImeFieldChanged).also { ime = it }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -247,8 +264,22 @@ class MurmurAccessibilityService : AccessibilityService() {
         if (pkg == active.pkg) scheduleEditRead()
     }
 
+    private fun cancelEditWatch() {
+        editTracker.cancel()
+        editFieldBinding = null
+        main.post {
+            editDebounceJob?.cancel()
+            editWindowJob?.cancel()
+        }
+    }
+
+    private fun onImeFieldChanged() {
+        if (editTracker.activeSession != null) cancelEditWatch()
+    }
+
     private fun onFocusPackage(pkg: String?) {
         if (pkg != null && editTracker.onPackageChanged(pkg)) {
+            editFieldBinding = null
             editDebounceJob?.cancel()
             editWindowJob?.cancel()
         }
@@ -260,7 +291,8 @@ class MurmurAccessibilityService : AccessibilityService() {
         editDebounceJob = scope?.launch {
             delay(PostInsertEditTracker.DEBOUNCE_MS)
             val active = editTracker.activeSession ?: return@launch
-            val fullText = lane.call(null) { readFieldTextForEdit(active.pkg) }
+            val binding = editFieldBinding ?: return@launch
+            val fullText = lane.call(null) { readFieldTextForEdit(active.pkg, binding) }
             when (val eval = editTracker.evaluate(active.pkg, fullText)) {
                 is PostInsertEditTracker.Evaluation.Edited -> {
                     val repo = host?.history ?: return@launch
@@ -269,6 +301,7 @@ class MurmurAccessibilityService : AccessibilityService() {
                 }
                 PostInsertEditTracker.Evaluation.Cleared,
                 PostInsertEditTracker.Evaluation.Expired -> {
+                    editFieldBinding = null
                     editWindowJob?.cancel()
                 }
                 else -> Unit
@@ -276,12 +309,33 @@ class MurmurAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun readFieldTextForEdit(pkg: String): String? {
+    private fun captureFieldBinding(pkg: String): FieldBinding? {
         val now = WindowChoice.target(nodes.windows()) ?: return null
         if (now.pkg != pkg) return null
         val node = nodes.focusedEditable(now.id)
         val ei = ime?.editorFor(pkg)
         if (node == null && ei == null) return null
+        return FieldBinding(
+            windowId = now.id,
+            imeSessionToken = ime?.sessionTokenFor(pkg),
+            editorFieldId = ei?.fieldId?.takeIf { it != 0 },
+            nodeViewId = node?.viewIdResourceName?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun readFieldTextForEdit(pkg: String, expected: FieldBinding): String? {
+        val now = WindowChoice.target(nodes.windows()) ?: return null
+        if (now.pkg != pkg) return null
+        if (expected.windowId != null && now.id != expected.windowId) return null
+        val node = nodes.focusedEditable(now.id)
+        val ei = ime?.editorFor(pkg)
+        if (node == null && ei == null) return null
+        if (expected.imeSessionToken != null) {
+            if (ime?.sessionTokenFor(pkg) != expected.imeSessionToken) return null
+            if (expected.editorFieldId != null && ei?.fieldId != expected.editorFieldId) return null
+        } else if (expected.nodeViewId != null) {
+            if (node?.viewIdResourceName != expected.nodeViewId) return null
+        }
         val inputType = FieldFacts.inputType(ei?.inputType, node?.inputType ?: 0)
         if (FieldFacts.isPassword(node?.isPassword == true, inputType, ei?.inputType)) return null
         val surrounding = ime?.connectionFor(pkg)?.getSurroundingText(EDIT_READ_CHARS, EDIT_READ_CHARS, 0)?.text?.toString()

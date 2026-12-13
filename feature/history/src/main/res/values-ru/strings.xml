@@ -44,6 +44,7 @@
     <string name="hist_search_empty_body">Поиск идёт по итоговому тексту и оригинальной расшифровке. Более старые диктовки уже удалены.</string>
     <string name="hist_all_apps">Все приложения</string>
     <string name="hist_match_original">В оригинале:</string>
+    <string name="hist_match_detected_edit">Правка в поле: </string>
     <string name="hist_status_copied">Скопировано</string>
     <string name="hist_status_failed">Ошибка</string>
     <string name="hist_failed_nospeech">Речь не распознана. Запись сохранена, можно повторить.</string>

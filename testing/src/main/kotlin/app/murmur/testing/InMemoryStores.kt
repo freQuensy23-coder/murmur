@@ -56,12 +56,12 @@ class InMemoryHistoryRepository(var writeDelayMs: Long = 0) : HistoryRepository 
         if (writeDelayMs > 0) kotlinx.coroutines.delay(writeDelayMs)
         rows.value = rows.value.map { cur ->
             if (cur.id == entry.id) {
-                val base = historyOf(cur)
-                val history = if (entry.finalText != null && entry.finalText != cur.finalText) {
-                    base + TextEdit(TextEdit.MODEL, entry.finalText!!, System.currentTimeMillis())
-                } else {
-                    base
+                val now = System.currentTimeMillis()
+                val added = buildList {
+                    if (entry.rawText != null && entry.rawText != cur.rawText) add(TextEdit(TextEdit.ASR, entry.rawText!!, now))
+                    if (entry.finalText != null && entry.finalText != cur.finalText) add(TextEdit(TextEdit.MODEL, entry.finalText!!, now))
                 }
+                val history = historyOf(cur) + added
                 val changed = entry.finalText != cur.finalText || entry.rawText != cur.rawText || entry.context != cur.context
                 entry.copy(
                     uuid = cur.uuid,

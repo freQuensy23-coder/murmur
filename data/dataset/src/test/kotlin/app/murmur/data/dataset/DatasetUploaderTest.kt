@@ -286,4 +286,34 @@ class DatasetUploaderTest {
             versions.map { it.jsonObject["source"]!!.jsonPrimitive.content },
         )
     }
+
+    @Test
+    fun midBatchUnmarkPreventsUploadingOptedOutEntry() = runTest {
+        val history = InMemoryHistoryRepository()
+        val id1 = history.insert(entry())
+        val id2 = history.insert(entry().copy(rawText = "second raw", finalText = "Second final"))
+        history.setDataset(id1, true)
+        history.setDataset(id2, true)
+        val puts = mutableListOf<String>()
+        val uploader = DatasetUploader(
+            history = history,
+            credentials = { Credentials("AK", "SK") },
+            installId = { "inst-1" },
+            appVersion = "1.0.0",
+            readAudio = { "OGG".toByteArray() },
+            client = {
+                ObjectPut { key, _, _ ->
+                    puts += key
+                    if (key.endsWith("record.json") && puts.count { it.endsWith("record.json") } == 1) {
+                        kotlinx.coroutines.runBlocking { history.setDataset(id2, false) }
+                    }
+                    "etag"
+                }
+            },
+            now = { 1_765_274_500_000L },
+        )
+        assertEquals(DatasetUploader.Result.Done(uploaded = 1, unchanged = 0, failed = 0, retry = false), uploader.run())
+        assertEquals(2, puts.size)
+        assertNull(history.entry(id2).first()!!.dataset)
+    }
 }

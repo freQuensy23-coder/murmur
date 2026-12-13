@@ -235,4 +235,35 @@ class RetryTest {
         assertEquals(2, h.history().size)
         h.assertNoInternalErrors()
     }
+
+    @Test fun retryPersistsMarkedEntryWhenRetentionOffAndRecordsAsrVersion() = runTest {
+        val h = harness()
+        h.failToLoad()
+        val failed = h.only()
+        assertEquals(EntryStatus.FAILED, failed.status)
+        h.w.history.setDataset(failed.id, true)
+        h.w.settings.edit { it.copy(retentionDays = 0) }
+        assertEquals(Outcome.Ok(failed.id), h.o.retry(failed.id))
+        val retried = h.only()
+        assertEquals(EntryStatus.INSERTED, retried.status)
+        assertEquals(cleaned, retried.finalText)
+        assertEquals(raw, retried.rawText)
+        assertEquals(
+            listOf(app.murmur.core.store.TextEdit.ASR, app.murmur.core.store.TextEdit.MODEL),
+            retried.editHistory.map { it.source },
+        )
+    }
+
+    @Test fun retryFailingBeforeCleanupPreservesStoredContext() = runTest {
+        val h = harness()
+        h.dictate()
+        val initial = h.only()
+        assertTrue(initial.context != null)
+        h.w.audioStore.files[initial.audio!!.path] = ShortArray(48_000)
+        assertEquals(Outcome.Err(MurmurError.NoSpeech), h.o.retry(initial.id))
+        val after = h.only()
+        assertEquals(EntryStatus.FAILED, after.status)
+        assertEquals(initial.context, after.context)
+        assertEquals(initial.contextWords, after.contextWords)
+    }
 }

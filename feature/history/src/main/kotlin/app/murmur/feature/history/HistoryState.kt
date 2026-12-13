@@ -53,7 +53,7 @@ data class DayGroup(
 }
 
 /** Where a search hit was found. */
-enum class MatchIn { FINAL, ORIGINAL }
+enum class MatchIn { FINAL, ORIGINAL, DETECTED_EDIT }
 
 /** Why a Failed row has no text. */
 enum class FailureKind { NO_SPEECH, OTHER }

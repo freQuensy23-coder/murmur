@@ -429,7 +429,15 @@ class HistoryViewModel(
             } else {
                 val raw = e.rawText?.let(Highlight::nfc)
                 val inRaw = raw?.let { Highlight.ranges(it, query) }.orEmpty()
-                if (raw != null && inRaw.isNotEmpty()) { text = raw; ranges = inRaw; match = MatchIn.ORIGINAL }
+                if (raw != null && inRaw.isNotEmpty()) {
+                    text = raw; ranges = inRaw; match = MatchIn.ORIGINAL
+                } else {
+                    val detected = e.detectedEdit?.let(Highlight::nfc)
+                    val inDetected = detected?.let { Highlight.ranges(it, query) }.orEmpty()
+                    if (detected != null && inDetected.isNotEmpty()) {
+                        text = detected; ranges = inDetected; match = MatchIn.DETECTED_EDIT
+                    }
+                }
             }
             if (text != null && ranges.isNotEmpty()) Highlight.excerpt(text, ranges).let { (t, r) -> text = t; ranges = r }
         }

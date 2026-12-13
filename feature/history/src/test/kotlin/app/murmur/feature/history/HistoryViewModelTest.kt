@@ -746,4 +746,20 @@ class HistoryViewModelTest {
         assertEquals("Поправленный в поле текст", afterManual.detectedEdit)
         assertEquals(clock.now().toEpochMilli(), afterManual.entry!!.dataset!!.manualEditedAtMs)
     }
+
+    @Test
+    fun searchHighlightsDetectedEditMatch() = runTest {
+        val w = World()
+        val clock = fixedClock()
+        val vm = setUp(w, clock)
+        val id = w.ids[0]
+        w.history.recordDetectedEdit(id, "Используем Qwen3.8 Max на сервере", clock.now().toEpochMilli() + 2_000L)
+        vm.openSearch()
+        vm.setQuery("Qwen3.8")
+        runCurrent()
+        val row = vm.state.value.search!!.results!!.flatMap { it.rows }.single { it.entry.id == id }
+        assertEquals(MatchIn.DETECTED_EDIT, row.matchIn)
+        assertTrue(row.text!!.contains("Qwen3.8"))
+        assertTrue(row.highlights.isNotEmpty())
+    }
 }
