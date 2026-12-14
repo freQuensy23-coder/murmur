@@ -47,14 +47,12 @@ class GuardGoldenTest {
                 "guard" -> c.check(label, verdict(r.jsonObject), g.guard(a.str("transcript")!!, a.str("output")!!, ctx).triple())
                 "repair" -> c.check(label, r.jsonPrimitive.content, g.repair(a.str("output")!!, a.str("transcript")!!, ctx))
                 "fallback_text" -> c.check(label, r.jsonPrimitive.content, g.fallbackText(a.str("transcript")!!, ctx))
-                "phonetic_key" -> c.check(label, r.jsonPrimitive.content, g.phoneticKey(a.str("s")!!))
-                "spoken" -> c.check(label, r.jsonPrimitive.boolean, g.spoken(a.str("term")!!, a.str("transcript")!!))
                 else -> error("unknown fn $fn")
             }
         }
         c.done()
-        assertEquals(setOf("precheck", "guard", "repair", "fallback_text", "phonetic_key", "spoken"), fns)
-        assertTrue("all cases of the Python suite, got ${c.checked}", c.checked >= 80)
+        assertEquals(setOf("precheck", "guard", "repair", "fallback_text"), fns)
+        assertTrue("all cases of the Python suite, got ${c.checked}", c.checked >= 60)
     }
 
     @Test
@@ -65,14 +63,13 @@ class GuardGoldenTest {
             val a = o.getValue("args").jsonObject
             val ctx = Goldens.ctx(a["ctx"])
             when (o.str("fn")) {
-                "screen_terms" -> c.check("screen_terms", o.getValue("result").strings(), g.screenTerms(ctx))
                 "guard" -> c.check("guard", verdict(o.getValue("result").jsonObject),
                     g.guard(a.str("transcript")!!, a.str("output")!!, ctx).triple())
                 else -> error("unknown fn ${o["fn"]}")
             }
         }
         c.done()
-        assertEquals(2, c.checked)
+        assertEquals(1, c.checked)
     }
 
     /** Helpers on inputs aimed at the Kotlin/Python differences (tokenising, folding, Unicode classes, regex corners). */
@@ -82,13 +79,6 @@ class GuardGoldenTest {
         val c = Goldens.Collector("guard helper units")
         for (e in u.getValue("words").jsonArray) e.jsonObject.let {
             c.check("words ${it.str("s")}", it.getValue("result").strings(), g.words(it.str("s")!!))
-        }
-        for (e in u.getValue("phonetic_key").jsonArray) e.jsonObject.let {
-            c.check("phonetic_key ${it.str("s")}", it.str("result"), g.phoneticKey(it.str("s")!!))
-        }
-        for (e in u.getValue("best_sim").jsonArray) e.jsonObject.let {
-            c.check("best_sim ${it.str("term")} / ${it.str("transcript")}", it.getValue("result").jsonPrimitive.content.toDouble(),
-                g.bestSim(it.str("term")!!, it.str("transcript")!!))
         }
         for (e in u.getValue("repair").jsonArray) e.jsonObject.let {
             c.check("repair ${Goldens.escape(it.str("output")!!)} / ${it.str("transcript")}", it.str("result"),
@@ -138,6 +128,22 @@ class GuardGoldenTest {
         }
         c.done()
         assertTrue(c.checked >= 1000)
-        assertTrue("the outputs exercise several rules: $reasons", reasons.size >= 6)
+        assertEquals(setOf("R1_empty", "ok", "repaired"), reasons)
+    }
+
+    @Test
+    fun acceptsModelOutputsDirectlyAndFallsBackOnlyOnEmpty() {
+        assertEquals(
+            GuardVerdict("GPT-5.6 Luna", GuardAction.ACCEPT, "ok"),
+            g.guard("джипити пять шесть луна", "GPT-5.6 Luna", null),
+        )
+        assertEquals(
+            GuardVerdict("GPT-5.6 Luna", GuardAction.ACCEPT, "repaired"),
+            g.guard("джипити пять шесть луна", "<think>hmm</think>\n```\nGPT-5.6 Luna\n```", null),
+        )
+        assertEquals(
+            GuardVerdict("Джипити пять шесть луна", GuardAction.FALLBACK, "R1_empty"),
+            g.guard("джипити пять шесть луна", "<think>only thinking</think>", null),
+        )
     }
 }
