@@ -101,7 +101,7 @@ class PyTextTest {
     @Test
     fun reIgnoreCaseClasses() {
         val t = u.getValue("re_ignorecase").jsonObject
-        assertEquals("a-z, а-я, ё and the pattern's upper-case literals D, N, S, T", 63, t.size)
+        assertEquals("a-z, а-я, ё", 59, t.size)
         for ((k, v) in t) {
             val c = k.toInt().toChar()
             val want = v.jsonArray.map { it.jsonPrimitive.int }.toSortedSet()

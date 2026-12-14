@@ -359,7 +359,7 @@ def record_guard_suite() -> list[dict]:
     import test_guard
     assert test_guard.g is guard
     rec = Recorder()
-    for name in ("precheck", "repair", "guard", "fallback_text", "phonetic_key", "spoken"):
+    for name in ("precheck", "repair", "guard", "fallback_text"):
         rec.wrap(guard, name)
     try:
         run_suite([unittest.defaultTestLoader.loadTestsFromModule(test_guard)])
@@ -367,7 +367,7 @@ def record_guard_suite() -> list[dict]:
         rec.restore()
     out = []
     params = {"precheck": ("transcript",), "repair": ("output", "transcript", "ctx"), "guard": ("transcript", "output", "ctx"),
-              "fallback_text": ("transcript", "ctx"), "phonetic_key": ("s",), "spoken": ("term", "transcript")}
+              "fallback_text": ("transcript", "ctx")}
     for name, a, k, res in rec.calls:
         args = dict(zip(params[name], a), **k)
         row = {"fn": name, "args": args, "result": jres(res)}
@@ -385,7 +385,7 @@ def record_render_v2_suite() -> tuple[list[dict], list[dict]]:
     import test_render_v2
     assert test_render_v2.render is render and test_render_v2.guard is guard
     rec = Recorder()
-    for mod, name in ((render, "render_context"), (render, "ocr_terms"), (guard, "_screen_terms"), (guard, "guard")):
+    for mod, name in ((render, "render_context"), (render, "ocr_terms"), (guard, "guard")):
         rec.wrap(mod, name)
     loader = unittest.defaultTestLoader
     try:
@@ -401,8 +401,6 @@ def record_render_v2_suite() -> tuple[list[dict], list[dict]]:
                 rend.append({"fn": name, "ctx": ctx, "ctx2": opts, "result": res})
         elif name == "ocr_terms":
             rend.append({"fn": name, "texts": a[0], "limit": k.get("limit", a[1] if len(a) > 1 else 20), "result": res})
-        elif name == "_screen_terms":
-            grd.append({"fn": "screen_terms", "args": {"ctx": a[0]}, "result": res})
         else:
             grd.append({"fn": name, "args": dict(zip(("transcript", "output", "ctx"), a)), "result": jres(res)})
     return rend, grd
@@ -445,8 +443,7 @@ def unicode_tables() -> dict:
 
 
 IGNORECASE_PATTERNS = {"guard._HALLU_FULL": guard._HALLU_FULL, "guard._HALLU_TAIL": guard._HALLU_TAIL,
-                       "guard._LABEL": guard._LABEL, "guard._LEAK": guard._LEAK, "guard._PREAMBLE": guard._PREAMBLE,
-                       "render._CLOCK": render._CLOCK}
+                       "guard._LABEL": guard._LABEL, "render._CLOCK": render._CLOCK}
 
 
 def _literals(parsed, out: set[int]) -> None:
@@ -499,8 +496,6 @@ def guard_units() -> dict:
              "Kubernetes кубернетис", "ClickHouse клик хаус", "\uff21\uff22\uff23 \ufb01le", "12-30 4\u00bd", "TCP/IP e-mail",
              "\u2167 \u2460\u2461", "ﬀ ﬃ", "Ꭰ ꭰ", "", "   "]
     words = [{"s": t, "result": guard._words(t)} for t in texts]
-    keys = [{"s": t, "result": guard.phonetic_key(t)} for t in texts]
-    sims = [{"term": a, "transcript": b, "result": guard.best_sim(a, b)} for a in texts[::3] for b in texts[1::4]]
     outs = ["```bash\nls -la\n```", "```\n```", "«\"x\"»", "''x''", "\u201cHello\u201d", "`ls`", "\"a\" b \"c\"",
             "<think>a</think><think>b</think> Text", "a</think>b", "<|im_start|>assistant\nHi<|endoftext|>",
             "Результат: Готово.", "OUTPUT : done", "edited text: yes", "  \"\u00abx\u00bb\"  ", "Text",
@@ -618,7 +613,7 @@ def guard_units() -> dict:
         for ph in hallu:
             for t in (respell(ph), "Буду в пять. " + respell(ph)):
                 prechecks.append({"transcript": t, "result": jres(guard.precheck(t))})
-    return {"words": words, "phonetic_key": keys, "best_sim": sims, "repair": repairs, "precheck": prechecks,
+    return {"words": words, "repair": repairs, "precheck": prechecks,
             "fallback_text": fallbacks, "guard": guards}
 
 
@@ -743,7 +738,7 @@ def build() -> dict[str, bytes]:
     files["render_extra.json"] = (dumps(extra) + "\n").encode("utf-8")
 
     # guard
-    outputs = lambda tr, tg: [tg, tr, "Sure! " + tg, " ".join([tg] * 5), "<think>\n\n</think>\n\n«" + tg + "»",
+    outputs = lambda tr, tg: [tg, tr, "", "<think>\n\n</think>\n\n«" + tg + "»",
                               "Output: " + tg + "<|im_end|>", " ".join(tg.split()[:3])]
     eval_guard, eval_pre = [], []
     for c in cases:

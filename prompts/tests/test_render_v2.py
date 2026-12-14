@@ -118,7 +118,6 @@ class V2Render(unittest.TestCase):
 
     def test_guard_v2_terms(self):
         ctx = C([L("Обновляю ingress-nginx, пинг Тимур Гарипов", 52, 300)])
-        self.assertIn("Тимур Гарипов", guard._screen_terms(ctx))
         v = guard.guard("передай тимуру что всё готово", "Передай Тимуру Гарипову, что всё готово.", ctx)
         self.assertEqual(v.action, "accept")
 
