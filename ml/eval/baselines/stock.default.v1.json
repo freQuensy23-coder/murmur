@@ -3,6 +3,7 @@
  "guard_version": "guard.v1.1",
  "scorer": "ml/eval/scoring.py (pass = prompts/eval/score.py score_case on the rendered context)",
  "source": "vendor Q4_0 GGUFs, llama.cpp b12503 CPU, greedy (docs/ml/PROMPT_EVAL.md section R.5)",
+ "superseded_note": "2026-12: the `guarded` numbers are after the guard.v1.1 output filter, removed from the app (guard.v2.0/v3.0); kept as history, no longer compared. ml/eval/baseline.py compares `raw` only.",
  "models": {
   "Qwen3.5-2B": {
    "dev.v2": {

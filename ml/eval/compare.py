@@ -26,15 +26,6 @@ def delta(ref: dict, cand: dict) -> dict:
     return out
 
 
-def guarded_view(rep: dict) -> dict | None:
-    """The report's after-guard measurement (ml/eval/run_eval.py) shaped as a report, or None."""
-    g = rep.get("guarded")
-    if not g:
-        return None
-    return {"info": {**rep["info"], "backend": rep["info"]["backend"] + "+guard"}, "summary": g["summary"],
-            "gates": g["gates"]}
-
-
 def compare(ref: dict, cand: dict) -> dict:
     """Overall + per-language deltas, and one scope per eval file both reports hold (`set:<name>`, from
     `summary.by_set`). If the two reports were run on different file lists (e.g. a stock model on the
