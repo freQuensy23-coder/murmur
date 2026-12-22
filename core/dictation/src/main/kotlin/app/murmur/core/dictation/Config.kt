@@ -114,7 +114,10 @@ object CleanupBudget {
     const val TOKENS_PER_CHAR = 0.40
     /** Style line + <context> (1,400-char screen budget + 300 chars before the cursor + app/field lines) + tags. */
     const val CONTEXT_RESERVE_CHARS = 1_850
-    /** guard.py R4: an output longer than 1.5 x input words is rejected anyway, so this is the useful maximum. */
+    /**
+     * Generation cap (max tokens) as a multiple of the transcript's estimated tokens: bounds a runaway generation's time
+     * and context room. A stop at the cap is a fact (STOP_MAX_TOKENS) and inserts the transcript ("fallback:truncated").
+     */
     const val OUTPUT_FACTOR = 1.5
     const val MIN_OUTPUT_FACTOR = 1.1
 
