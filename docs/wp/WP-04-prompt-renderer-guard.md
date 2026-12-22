@@ -1,5 +1,9 @@
 # WP-04 Prompt renderer + output guard (`:core:prompt`)
 
+> *Superseded in part (ADR-095): the guard's rules R2-R7, the hallucination patterns and the label/quote/fence/
+> field-text repairs were removed (guard.v2.0, guard.v3.0). The port keeps precheck (silence / hesitation sounds
+> only), chat-token and think-block stripping and the empty-output fallback, with the same golden contract.*
+
 Wave 1. Read first: `docs/wp/README.md`; `prompts/README.md`; `prompts/render.py` and `prompts/guard.py` (the
 executable specs); `prompts/tests/test_render.py`, `test_render_v2.py`, `test_guard.py`; `docs/ml/CONTEXT_V2.md`;
 `ml/eval/contract.py` (how training renders preferences and style overrides); ARCHITECTURE.md §6.5, §9.4; DECISIONS
