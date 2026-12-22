@@ -147,8 +147,9 @@ class SettingsStoreTest {
         val repo = open()
         val n = 200
         (1..n).map { async(Dispatchers.Default) { repo.update { it.copy(typingWpm = it.typingWpm + 1) } } }.awaitAll()
-        assertEquals(40 + n, repo.current().typingWpm)
+        // The flow (and current(), which reads it) follows the store a moment later.
         withTimeout(5_000) { repo.settings.first { it.typingWpm == 40 + n } }
+        assertEquals(40 + n, repo.current().typingWpm)
         close()
         assertEquals(40 + n, open().current().typingWpm)
     }
