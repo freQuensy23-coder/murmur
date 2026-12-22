@@ -77,7 +77,7 @@ class BenchmarkOnEmulatorTest {
             for (r in finished.records) {
                 when (val d = r.result) {
                     is BenchmarkResultData.Asr -> E2e.report("bench.$id.${r.unit}", "rtfx=${"%.2f".format(d.rtfx)} tailMs=${d.tailMs} loadMsCold=${d.loadMsCold} peakMemMb=${d.peakMemMb} wer=${d.perClip.joinToString { "${it.clip}:${"%.3f".format(it.wer)}" }}")
-                    is BenchmarkResultData.Llm -> E2e.report("bench.$id.${r.unit}", "prefillTps=${"%.1f".format(d.prefillTps)} decodeTps=${"%.1f".format(d.decodeTps)} ttftMs=${d.ttftMs.toLong()} e2eMs=${d.e2eMs.toLong()} peakMemMb=${d.peakMemMb} guard=${d.guardAction}")
+                    is BenchmarkResultData.Llm -> E2e.report("bench.$id.${r.unit}", "prefillTps=${"%.1f".format(d.prefillTps)} decodeTps=${"%.1f".format(d.decodeTps)} ttftMs=${d.ttftMs.toLong()} e2eMs=${d.e2eMs.toLong()} peakMemMb=${d.peakMemMb} stopReason=${d.stopReason}")
                     else -> E2e.report("bench.$id.${r.unit}", d::class.simpleName ?: "?")
                 }
                 assertTrue("$id ${r.unit}: valid record (${r.result.invalidReason})", r.result.valid)

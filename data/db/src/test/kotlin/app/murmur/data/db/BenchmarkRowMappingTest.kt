@@ -27,4 +27,23 @@ class BenchmarkRowMappingTest {
         // The auto-migration fills the column with its default.
         assertEquals(emptyMap<String, String>(), record.toRow().copy(notes = "{}").toRecord().notes)
     }
+
+    @Test
+    fun anLlmRowFromBeforeTheGuardRemovalStillLoads() {
+        // v0.2.4 wrote the fixed case's guard action and reason, and could mark a record "guard_fallback".
+        val old = record.toRow().copy(
+            valid = false,
+            invalidReason = "guard_fallback",
+            result = """{"type":"llm","decodeTps":40.9,"prefillTps":2597.0,"ttftMs":310.0,"e2eMs":1300.0,""" +
+                """"loadMsCold":2100,"peakMemMb":1160,"ranOn":"GPU","unitShare":0.97,"guardAction":"fallback",""" +
+                """"stopReason":0,"valid":false,"invalidReason":"guard_fallback"}""",
+            notes = """{"llm.guard.reason":"R4_loop"}""",
+        )
+        val r = old.toRecord()
+        assertEquals(
+            BenchmarkResultData.Llm(40.9, 2_597.0, 310.0, 1_300.0, 2_100, 1_160, "GPU", 0.97, valid = false, invalidReason = "guard_fallback"),
+            r.result,
+        )
+        assertEquals(mapOf("llm.guard.reason" to "R4_loop"), r.notes)
+    }
 }
