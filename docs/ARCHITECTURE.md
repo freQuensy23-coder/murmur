@@ -576,10 +576,13 @@ benchmark records, and "Ran on" from the benchmark. The unit preference is store
 
 `noBackupFilesDir/models/<artifactId>/` holds the files, `<name>.part` while downloading (its length is the resume
 offset), archives extracted in place then deleted, `installed.json` written last and atomically (the artifact is
-installed iff it exists, with the verified sha256 of each file), and `prefix-<key>.state` LLM snapshots
+installed iff it exists, with the verified sha256 of each file; compared with the catalog to detect outdated weights,
+8.5), and `prefix-<key>.state` LLM snapshots
 (`PrefixCacheKey.of(model sha256, sha256(prefix), unit, native build id, n_ctx, kv type, n_batch)`; format MLLMST02 =
 snapshot + prefix text, mapped read-only and restored from the mapping after a byte compare of the text; a load
-error, another format or another prefix text deletes the file and rebuilds it, ADR-083). `unit-health.json` (reset per app version). Never in backups, never in the APK
+error, another format or another prefix text deletes the file and rebuilds it, ADR-083). `unit-health.json` (reset per app version).
+`models/.update/<artifactId>/` holds a requested update (same layout), `models/.replaced/<artifactId>/` the old files
+during the swap. Never in backups, never in the APK
 (BRIEF). Peak disk = archive + extracted (×2 for the NPU tarballs).
 
 ### 8.4 Device profile
@@ -620,6 +623,16 @@ version") and Auto never picks them.
    `UnitHealth` proven or failed (only errors that judge the unit, ADR-066: never OutOfMemory, no process, a prefix
    error or a proof-decode timeout; those are `PrepareReport.untested`); → `Installed`. If an NPU ASR artifact fails and the model's CPU artifact is not
    installed, the report's `needsCpuArtifact` makes WP-13 queue it (onboarding shows the extra size).
+
+**Model updates.** An installed artifact whose `installed.json` lists other files or sha256s than the catalog (same
+id and size with new weights, as v0.2.4 did for three LLMs; or a legacy marker without hashes) is *outdated*: it stays
+`Installed` (dictation, onboarding, benchmarks and the resolver keep using it) with `Installed.update` set, and the hub
+offers "Update". Nothing is fetched without that request. The update runs steps 1-5 in `models/.update/<artifactId>/`
+under the same rules (free space, Wi-Fi-only setting) while the old files serve dictation, then swaps the directories
+(two renames, finished or undone at the next start after a process death) and prepares the new files. A failure keeps
+the old files and deletes the staged ones, except resumable parts (no network, no space, a stop) until "Cancel
+update". The resolver reports the installed GGUF's hash (`ActiveLlm.modelSha256`, prefix key) and puts the files'
+identity into `LoadSpec.contentId`, so a warm engine reloads after the swap.
 
 **What a download queues** (pack semantics, ADR-050): a pack lists model ids; each model resolves to
 `ArtifactSelector.choose(entry, device, Auto)` (one artifact per model). In addition: an ASR artifact with a batch
