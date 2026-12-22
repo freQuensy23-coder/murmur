@@ -21,14 +21,40 @@ sealed interface InstallState {
      * LLM prefix snapshot (ARCHITECTURE 8.5). DESIGN "Preparing for NPU".
      */
     data class Preparing(val progress: Float) : InstallState
-    data class Installed(val dir: String, val bytesOnDisk: Long) : InstallState
+    /**
+     * The files in [dir] are verified and usable. An outdated install (the catalog lists other weights) is still
+     * Installed: dictation keeps using it until an update has been downloaded and verified; [update] says so.
+     */
+    data class Installed(
+        val dir: String,
+        val bytesOnDisk: Long,
+        /** File name -> sha256 of the files really in [dir] (installed.json); a name is missing when not known. */
+        val sha256: Map<String, String> = emptyMap(),
+        /** installed.json timestamp: names the install when its hashes are not known (legacy markers). */
+        val installedAtMs: Long = 0,
+        /** Non-null: the catalog lists other weights for this artifact (DESIGN 6.4 "Update"). */
+        val update: ModelUpdate? = null,
+    ) : InstallState
     data class Failed(val error: MurmurError) : InstallState
 }
+
+/**
+ * New weights for an installed artifact. [progress] = the staged download (Queued, Downloading, Paused, Verifying,
+ * Extracting, Preparing or Failed); null = available, not started. The installed files stay in use meanwhile.
+ */
+data class ModelUpdate(val downloadBytes: Long, val progress: InstallState? = null)
 
 interface InstalledModelsRepository {
     val states: StateFlow<Map<ArtifactId, InstallState>>
     fun state(id: ArtifactId): Flow<InstallState>
     suspend fun download(id: ArtifactId, wifiOnly: Boolean)
+    /**
+     * Downloads the catalog's weights of an outdated installed artifact ([InstallState.Installed.update]) next to the
+     * installed ones and swaps them in once verified. A no-op when the artifact is up to date.
+     */
+    suspend fun update(id: ArtifactId, wifiOnly: Boolean) = download(id, wifiOnly)
+    /** Stops an update and deletes its staged files; the installed weights stay. */
+    suspend fun cancelUpdate(id: ArtifactId) {}
     suspend fun pause(id: ArtifactId)
     suspend fun delete(id: ArtifactId)
     suspend fun storage(): StorageInfo

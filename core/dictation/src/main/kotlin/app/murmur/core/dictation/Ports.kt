@@ -165,7 +165,7 @@ data class ActiveLlm(
     val nCtx: Int,
     /** Catalog LlmTraits.prefixTokens (custom: from the Preparing PrefixInfo); PrefixInfo.tokens wins at runtime. */
     val prefixTokens: Int?,
-    /** sha256 of the GGUF (catalog FileSpec), part of the prefix cache key. */
+    /** sha256 of the GGUF really installed (installed.json, not the catalog's while an update is pending), part of the prefix cache key. */
     val modelSha256: String,
     /** Latest VALID benchmark of (artifact, unit); null -> DictationConfig.defaultSpeed[unit]. */
     val speed: LlmSpeed?,

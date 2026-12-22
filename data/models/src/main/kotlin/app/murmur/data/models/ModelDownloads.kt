@@ -87,18 +87,37 @@ class ModelDownloads(
     init {
         refresh()
         scope?.launch {
-            var known = artifactIds(catalog.catalog.value)
+            var known = artifactFiles(catalog.catalog.value)
             catalog.catalog.collect { c ->
-                val current = artifactIds(c)
-                val changed = (current - known) + (known - current)
+                val current = artifactFiles(c)
+                // Appeared, left, or lists other files (an installed artifact may have become outdated).
+                val changed = (current.keys + known.keys).filter { current[it] != known[it] }.toSet()
                 known = current
                 if (changed.isNotEmpty()) refresh(changed)
             }
         }
     }
 
-    /** Re-reads the disk and the scheduler (process start). */
-    fun refresh() = states.refresh(catalog.catalog.value, scheduler.pending(), running.keys.toSet())
+    /**
+     * Re-reads the disk and the scheduler (process start). Finishes a swap a process death interrupted first, and
+     * deletes staged updates nothing will use (the artifact is gone or up to date) unless a job is on its way.
+     */
+    fun refresh() {
+        storage.recoverSwaps()
+        val c = catalog.catalog.value
+        val pending = scheduler.pending()
+        for (id in storage.stagedDirs()) {
+            if (running.containsKey(id) || id in pending) continue
+            val marker = storage.readMarker(id)
+            val a = c.artifact(id)?.second
+            // An artifact the catalog does not know (yet: custom entries load later) keeps its staged files.
+            if (marker == null || (a != null && marker.isCurrent(a))) {
+                log.event("update_dropped_staging", "artifact" to id.value, "installed" to (marker != null))
+                storage.dropStaged(id)
+            }
+        }
+        states.refresh(c, pending, running.keys.toSet())
+    }
 
     /** Re-reads [ids] only (they appeared in or left the catalog); other rows, e.g. a Failed one, keep their state. */
     private fun refresh(ids: Set<ArtifactId>) {
@@ -107,36 +126,57 @@ class ModelDownloads(
         for (id in ids) if (!running.containsKey(id)) synchronized(guard(id)) { states.set(id, states.fromDisk(c, id, pending[id])) }
     }
 
-    private fun artifactIds(c: Catalog): Set<ArtifactId> = c.models.flatMap { m -> m.artifacts.map { it.id } }.toSet()
+    private fun artifactFiles(c: Catalog): Map<ArtifactId, String> =
+        c.models.flatMap { m -> m.artifacts.map { it.id to fileIdentity(it) } }.toMap()
 
     /**
      * Queues [id]: free-space pre-check (peak install bytes + 200 MB, else Paused(LowStorage)), state Queued, one job.
-     * Already installed and prepared: no-op.
+     * Already installed and prepared: no-op, also when it is outdated unless [update] (the user asked for the new
+     * weights: they are staged next to the installed ones, which stay Installed and in use until the swap).
      */
-    fun enqueue(id: ArtifactId, wifiOnly: Boolean): Outcome<Unit> {
+    fun enqueue(id: ArtifactId, wifiOnly: Boolean, update: Boolean = false): Outcome<Unit> {
         val a = catalog.catalog.value.artifact(id)?.second ?: return Outcome.Err(MurmurError.CatalogInvalid("unknown artifact"))
-        storage.readMarker(id)?.let { m ->
-            if (m.prepared) {
-                states.set(id, InstallState.Installed(storage.dir(id).absolutePath, m.bytesOnDisk))
-                return Outcome.Ok(Unit)
-            }
+        val marker = storage.readMarker(id)
+        val updating = update && marker != null && !marker.isCurrent(a)
+        if (marker != null && marker.prepared && !updating) {
+            states.set(id, states.installed(marker, a, (states.get(id) as? InstallState.Installed)?.update?.progress))
+            return Outcome.Ok(Unit)
         }
         if (running.containsKey(id)) return Outcome.Ok(Unit)
-        val done = storage.bytesDone(a)
+        val into = if (updating) storage.staging else storage
+        val set: (InstallState) -> Unit =
+            if (updating) { s -> states.set(id, states.installed(marker!!, a, s)) } else { s -> states.set(id, s) }
+        val done = into.bytesDone(a)
         val needed = peakInstallBytes(a) - done + ArtifactInstaller.RESERVE_BYTES
         if (freeBytes() < needed) {
-            log.event("enqueue_low_storage", "artifact" to id.value, "needed" to needed)
-            states.set(id, InstallState.Paused(done, a.downloadBytes, MurmurError.LowStorage))
+            log.event("enqueue_low_storage", "artifact" to id.value, "needed" to needed, "update" to updating)
+            set(InstallState.Paused(done, a.downloadBytes, MurmurError.LowStorage))
             return Outcome.Err(MurmurError.LowStorage)
         }
-        states.set(id, InstallState.Queued(wifiOnly))
+        // The staging directory is the persisted request: a job restarted after process death updates.
+        if (updating) storage.staging.dir(id).mkdirs()
+        set(InstallState.Queued(wifiOnly))
         if (!scheduler.schedule(id, wifiOnly, (a.downloadBytes - done).coerceAtLeast(0))) {
             val e = MurmurError.DownloadFailed(null, "job refused")
-            states.set(id, InstallState.Failed(e))
+            set(InstallState.Failed(e))
             return Outcome.Err(e)
         }
-        log.event("enqueue", "artifact" to id.value, "wifiOnly" to wifiOnly, "bytes" to a.downloadBytes - done)
+        log.event("enqueue", "artifact" to id.value, "wifiOnly" to wifiOnly, "bytes" to a.downloadBytes - done, "update" to updating)
         return Outcome.Ok(Unit)
+    }
+
+    /** Stops an update and deletes its staged files; the installed weights stay as they are. */
+    suspend fun cancelUpdate(id: ArtifactId) {
+        if (!storage.updateRequested(id)) return
+        scheduler.cancel(id)
+        running[id]?.let { it.cancel(CancellationException("update cancelled")); it.join() }
+        lock(id).withLock {
+            synchronized(guard(id)) {
+                storage.dropStaged(id)
+                storage.readMarker(id)?.let { m -> states.set(id, states.installed(m, catalog.catalog.value.artifact(id)?.second)) }
+            }
+        }
+        log.event("update_cancelled", "artifact" to id.value)
     }
 
     /**
@@ -189,14 +229,21 @@ class ModelDownloads(
         val a = catalog.catalog.value.artifact(id)?.second ?: return
         synchronized(guard(id)) {
             if (!storage.dir(id).exists()) return   // deleted meanwhile
-            if (storage.isInstalled(id) && storage.readMarker(id)?.prepared == true) return
+            val marker = storage.readMarker(id)
+            if (marker != null && storage.updateRequested(id) && !marker.isCurrent(a)) {
+                // An update stopped: the installed files stay in use, the staged parts stay for the next run.
+                log.event("job_stopped", "artifact" to id.value, "kind" to kind.name, "update" to true, "partBytes" to storage.staging.bytesDone(a))
+                states.set(id, states.installed(marker, a, pausedState(a, kind, wifiOnly, storage.staging)))
+                return
+            }
+            if (marker?.prepared == true) return
             log.event("job_stopped", "artifact" to id.value, "kind" to kind.name, "partBytes" to storage.bytesDone(a))
             states.set(id, pausedState(a, kind, wifiOnly))
         }
     }
 
-    private fun pausedState(a: Artifact, kind: StopKind, wifiOnly: Boolean): InstallState {
-        val done = storage.bytesDone(a)
+    private fun pausedState(a: Artifact, kind: StopKind, wifiOnly: Boolean, from: ModelStorage = storage): InstallState {
+        val done = from.bytesDone(a)
         return when (kind) {
             StopKind.USER -> InstallState.Paused(done, a.downloadBytes, MurmurError.DownloadPaused)
             StopKind.NETWORK -> InstallState.Paused(done, a.downloadBytes, MurmurError.NoNetwork)
@@ -210,7 +257,12 @@ class ModelDownloads(
         running[id]?.let { it.cancel(CancellationException("paused")); it.join() }
         val a = catalog.catalog.value.artifact(id)?.second ?: return
         synchronized(guard(id)) {
-            if (!storage.isInstalled(id)) states.set(id, pausedState(a, StopKind.USER, wifiOnly = true))
+            val marker = storage.readMarker(id)
+            when {
+                marker == null -> states.set(id, pausedState(a, StopKind.USER, wifiOnly = true))
+                storage.updateRequested(id) && !marker.isCurrent(a) ->
+                    states.set(id, states.installed(marker, a, pausedState(a, StopKind.USER, wifiOnly = true, storage.staging)))
+            }
         }
     }
 
@@ -244,6 +296,8 @@ class DefaultInstalledModelsRepository(private val downloads: ModelDownloads) : 
     override fun state(id: ArtifactId): Flow<InstallState> =
         downloads.states.states.map { it[id] ?: InstallState.NotInstalled }.distinctUntilChanged()
     override suspend fun download(id: ArtifactId, wifiOnly: Boolean) { downloads.enqueue(id, wifiOnly) }
+    override suspend fun update(id: ArtifactId, wifiOnly: Boolean) { downloads.enqueue(id, wifiOnly, update = true) }
+    override suspend fun cancelUpdate(id: ArtifactId) = downloads.cancelUpdate(id)
     override suspend fun pause(id: ArtifactId) = downloads.pause(id)
     override suspend fun delete(id: ArtifactId) = downloads.delete(id)
     override suspend fun storage(): StorageInfo = downloads.storageInfo()

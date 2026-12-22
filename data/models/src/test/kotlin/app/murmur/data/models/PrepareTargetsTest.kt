@@ -43,7 +43,7 @@ class PrepareTargetsTest {
         override suspend fun storage() = StorageInfo(0, 0)
     }
 
-    private fun installed(vararg ids: String) = ids.map(::ArtifactId).associateWith { InstallState.Installed("/data/models/${it.value}", 1) as InstallState }
+    private fun installed(vararg ids: String) = ids.map(::ArtifactId).associateWith { InstallState.Installed("/data/models/${it.value}", 1, sha256 = catalogSha(it)) as InstallState }
 
     private val health = FakeUnitHealth()
 

@@ -7,6 +7,7 @@ import app.murmur.core.model.ArtifactId
 import app.murmur.core.model.MurmurError
 import app.murmur.core.model.Outcome
 import app.murmur.core.store.InstallState
+import app.murmur.core.store.ModelUpdate
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 
@@ -39,44 +40,99 @@ class ArtifactInstaller(
 ) {
     suspend fun install(catalog: Catalog, id: ArtifactId): Outcome<InstallState.Installed> {
         val artifact = catalog.artifact(id)?.second
-            ?: return fail(id, MurmurError.CatalogInvalid("unknown artifact"))
+            ?: return fail(states::setProgress, id, MurmurError.CatalogInvalid("unknown artifact"))
+        var into = storage
         return try {
-            installOrErr(catalog, artifact)
+            installOrErr(catalog, artifact) { into = it }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // A disk error outside the downloader: installed.json, the .extracted stamp, a directory that vanished.
+            // A disk error outside the downloader: installed.json, the .extracted stamp, a directory that vanished, the swap.
             log.event("install_exception", "artifact" to id.value, "err" to e.javaClass.simpleName, "noSpace" to isNoSpace(e))
-            diskFailure(artifact, if (e is IOException) diskError(e, "install") else MurmurError.Internal("install: ${e.javaClass.simpleName}"))
+            val r = diskFailure(artifact, into, if (e is IOException) diskError(e, "install") else MurmurError.Internal("install: ${e.javaClass.simpleName}"))
+            if (into !== storage && r.error != MurmurError.LowStorage) storage.dropStaged(id)
+            r
         }
     }
 
-    private suspend fun installOrErr(catalog: Catalog, artifact: Artifact): Outcome<InstallState.Installed> {
+    private suspend fun installOrErr(catalog: Catalog, artifact: Artifact, using: (ModelStorage) -> Unit): Outcome<InstallState.Installed> {
         val id = artifact.id
         val marker = storage.readMarker(id)
+        var updated = false
         if (marker == null) {
-            val r = fetchAndUnpack(catalog, artifact)
+            if (storage.updateRequested(id)) storage.dropStaged(id)   // nothing installed to update
+            val r = fetchAndUnpack(catalog, artifact, storage)
             if (r is Outcome.Err) return r
+        } else if (!marker.isCurrent(artifact) && storage.updateRequested(id)) {
+            using(storage.staging)
+            val r = update(catalog, artifact, marker)
+            using(storage)
+            if (r is Outcome.Err) return r
+            updated = true
+        } else if (storage.updateRequested(id)) {
+            log.event("update_not_needed", "artifact" to id.value, "current" to marker.isCurrent(artifact))
+            storage.dropStaged(id)
         }
-        val current = storage.readMarker(id) ?: return fail(id, MurmurError.StorageFailed("marker unreadable"))
-        if (!current.prepared) prepare(artifact, current)
-        val installed = InstallState.Installed(storage.dir(id).absolutePath, current.bytesOnDisk)
+        val current = storage.readMarker(id) ?: return fail(states::setProgress, id, MurmurError.StorageFailed("marker unreadable"))
+        if (!current.prepared) {
+            // The new files are in place and verified: they serve dictation while they are prepared.
+            if (updated) states.set(id, states.installed(current, artifact).copy(update = ModelUpdate(artifact.downloadBytes, InstallState.Verifying)))
+            prepare(artifact, current)
+        }
+        val installed = states.installed(storage.readMarker(id) ?: current, artifact)
         states.set(id, installed)
-        log.event("install_done", "artifact" to id.value, "bytes" to current.bytesOnDisk)
+        log.event("install_done", "artifact" to id.value, "bytes" to current.bytesOnDisk, "updated" to updated)
         return Outcome.Ok(installed)
     }
 
-    private suspend fun fetchAndUnpack(catalog: Catalog, a: Artifact): Outcome<Unit> {
+    /**
+     * Fetches the catalog's files of an installed, outdated artifact into the staging area and swaps them in. The
+     * installed files keep serving dictation until the swap. Staged files of an older catalog are dropped first.
+     */
+    private suspend fun update(catalog: Catalog, a: Artifact, old: InstalledMarker): Outcome<Unit> {
+        val id = a.id
+        val staging = storage.staging
+        // Normally set by enqueue or the disk; the progress itself follows from the first download step.
+        if ((states.get(id) as? InstallState.Installed)?.update == null) states.set(id, states.installed(old, a, InstallState.Verifying))
+        val target = fileIdentity(a)
+        val stamp = storage.stagedTarget(id)
+        if (stamp.isFile && stamp.readText() != target) {
+            log.event("update_stale_staging", "artifact" to id.value)
+            storage.dropStaged(id)
+        }
+        staging.dir(id).mkdirs()
+        if (!stamp.isFile) ModelStorage.writeAtomically(stamp, target)
+        log.event("update_start", "artifact" to id.value, "from" to old.catalogVersion, "to" to catalog.catalogVersion)
+        val r = fetchAndUnpack(catalog, a, staging)
+        if (r is Outcome.Err) {
+            // Resumable: the parts stay for the next run. Anything else: the staged files are useless.
+            val keep = r.error == MurmurError.NoNetwork || r.error == MurmurError.LowStorage
+            if (!keep) storage.dropStaged(id)
+            log.event("update_failed", "artifact" to id.value, "code" to r.error.code, "keptParts" to keep)
+            return r
+        }
+        storage.swapInStaged(id)
+        log.event("update_swapped", "artifact" to id.value, "bytes" to storage.readMarker(id)?.bytesOnDisk)
+        return Outcome.Ok(Unit)
+    }
+
+    /**
+     * Downloads, verifies and extracts [a] into [into] (the artifact directory, or the staging area of an update)
+     * and writes its installed.json there. States go through [InstallStateStore.setProgress]: while updating they
+     * are the update's progress, the artifact stays Installed.
+     */
+    private suspend fun fetchAndUnpack(catalog: Catalog, a: Artifact, into: ModelStorage): Outcome<Unit> {
         val id = a.id
         val total = a.downloadBytes
-        storage.dir(id).mkdirs()
-        dropExtractedArchives(a)
-        val done0 = storage.bytesDone(a)
+        val set: (ArtifactId, InstallState) -> Unit = states::setProgress
+        into.dir(id).mkdirs()
+        dropExtractedArchives(a, into)
+        val done0 = into.bytesDone(a)
         val needed = peakInstallBytes(a) - done0 + RESERVE_BYTES
         val free = freeBytes()
         if (free < needed) {
             log.event("install_low_storage", "artifact" to id.value, "needed" to needed, "free" to free)
-            states.set(id, InstallState.Paused(done0, total, MurmurError.LowStorage))
+            set(id, InstallState.Paused(done0, total, MurmurError.LowStorage))
             return Outcome.Err(MurmurError.LowStorage)
         }
         val meter = Meter(now)
@@ -85,11 +141,11 @@ class ArtifactInstaller(
         var lastEmit = 0L
         var lastTransferReport = 0L
         for (f in a.files) {
-            if (storage.file(id, f.name).isFile || storage.extractedStamp(id, f.name).isFile) { before += f.bytes; continue }
+            if (into.file(id, f.name).isFile || into.extractedStamp(id, f.name).isFile) { before += f.bytes; continue }
             val base = before
             var fileStart = -1L   // the downloader reports the resume offset first
             var fileLatest = 0L
-            val r = downloader.fetch(f.url, storage.part(id, f.name), f.bytes, f.sha256) { onFile ->
+            val r = downloader.fetch(f.url, into.part(id, f.name), f.bytes, f.sha256) { onFile ->
                 val done = base + onFile
                 if (fileStart < 0) fileStart = onFile
                 fileLatest = onFile
@@ -102,19 +158,19 @@ class ArtifactInstaller(
                 meter.add(t, done)
                 if (t - lastEmit >= EMIT_EVERY_MS || onFile == f.bytes) {
                     lastEmit = t
-                    states.set(id, InstallState.Downloading(done, total, meter.bytesPerSec()))
+                    set(id, InstallState.Downloading(done, total, meter.bytesPerSec()))
                 }
             }
             if (r is Outcome.Err) {
                 log.event("install_file_failed", "artifact" to id.value, "file" to f.name, "code" to r.error.code)
                 return when (r.error) {
                     MurmurError.NoNetwork -> {
-                        states.set(id, InstallState.Paused(storage.bytesDone(a), total, MurmurError.NoNetwork))
+                        set(id, InstallState.Paused(into.bytesDone(a), total, MurmurError.NoNetwork))
                         Outcome.Err(MurmurError.NoNetwork)
                     }
-                    MurmurError.LowStorage, is MurmurError.StorageFailed -> diskFailure(a, r.error)
+                    MurmurError.LowStorage, is MurmurError.StorageFailed -> diskFailure(a, into, r.error)
                     else -> {
-                        states.set(id, InstallState.Failed(r.error))
+                        set(id, InstallState.Failed(r.error))
                         Outcome.Err(r.error)
                     }
                 }
@@ -122,45 +178,45 @@ class ArtifactInstaller(
             if (fileStart >= 0) transferred += fileLatest - fileStart
             before += f.bytes
         }
-        states.set(id, InstallState.Verifying)
+        set(id, InstallState.Verifying)
         for (f in a.files) {
-            val stamped = storage.extractedStamp(id, f.name).isFile
-            val file = storage.file(id, f.name)
+            val stamped = into.extractedStamp(id, f.name).isFile
+            val file = into.file(id, f.name)
             if (!stamped && (!file.isFile || file.length() != f.bytes)) {
                 file.delete()
-                return fail(id, MurmurError.ChecksumMismatch)
+                return fail(set, id, MurmurError.ChecksumMismatch)
             }
         }
-        val archives = a.files.filter { it.archive != null && !storage.extractedStamp(id, it.name).isFile }
-        if (archives.isNotEmpty()) states.set(id, InstallState.Extracting)
+        val archives = a.files.filter { it.archive != null && !into.extractedStamp(id, it.name).isFile }
+        if (archives.isNotEmpty()) set(id, InstallState.Extracting)
         for (f in archives) {
-            val archive = storage.file(id, f.name)
-            when (val r = extractor.extract(archive, storage.dir(id), f.archive!!)) {
+            val archive = into.file(id, f.name)
+            when (val r = extractor.extract(archive, into.dir(id), f.archive!!)) {
                 is Outcome.Err -> {
                     val e = r.error
-                    if (e == MurmurError.LowStorage || (e is MurmurError.StorageFailed && outOfSpace(a))) {
-                        return diskFailure(a, MurmurError.LowStorage)   // the verified archive stays: extract again later
+                    if (e == MurmurError.LowStorage || (e is MurmurError.StorageFailed && outOfSpace(a, into))) {
+                        return diskFailure(a, into, MurmurError.LowStorage)   // the verified archive stays: extract again later
                     }
                     archive.delete()
-                    return fail(id, e)
+                    return fail(set, id, e)
                 }
                 is Outcome.Ok -> {
-                    ModelStorage.writeAtomically(storage.extractedStamp(id, f.name), f.sha256)
+                    ModelStorage.writeAtomically(into.extractedStamp(id, f.name), f.sha256)
                     archive.delete()
                 }
             }
         }
-        val missing = storage.missingLayout(a)
+        val missing = into.missingLayout(a)
         if (missing.isNotEmpty()) {
             log.event("install_layout_missing", "artifact" to id.value, "roles" to missing.joinToString(","))
-            return fail(id, MurmurError.CatalogInvalid("layout missing: ${missing.joinToString(",")}"))
+            return fail(set, id, MurmurError.CatalogInvalid("layout missing: ${missing.joinToString(",")}"))
         }
-        storage.writeMarker(
+        into.writeMarker(
             InstalledMarker(
                 artifactId = id.value,
                 catalogVersion = catalog.catalogVersion,
                 files = a.files.associate { it.name to it.sha256 },
-                bytesOnDisk = storage.sizeOnDisk(id),
+                bytesOnDisk = into.sizeOnDisk(id),
                 installedAtMs = now(),
             ),
         )
@@ -171,10 +227,10 @@ class ArtifactInstaller(
      * An archive whose .extracted stamp exists was extracted completely; it is still on disk only when the process
      * died between the stamp and the delete. It is never needed again.
      */
-    private fun dropExtractedArchives(a: Artifact) {
+    private fun dropExtractedArchives(a: Artifact, into: ModelStorage) {
         for (f in a.files) {
-            if (f.archive == null || !storage.extractedStamp(a.id, f.name).isFile) continue
-            val archive = storage.file(a.id, f.name)
+            if (f.archive == null || !into.extractedStamp(a.id, f.name).isFile) continue
+            val archive = into.file(a.id, f.name)
             if (archive.isFile) {
                 log.event("install_drop_extracted_archive", "artifact" to a.id.value, "file" to f.name, "bytes" to archive.length())
                 archive.delete()
@@ -183,24 +239,24 @@ class ArtifactInstaller(
     }
 
     /** The same rule as the pre-check: less free space than the rest of the install plus the reserve. */
-    private fun outOfSpace(a: Artifact): Boolean =
-        freeBytes() < peakInstallBytes(a) - storage.bytesDone(a) + RESERVE_BYTES
+    private fun outOfSpace(a: Artifact, into: ModelStorage): Boolean =
+        freeBytes() < peakInstallBytes(a) - into.bytesDone(a) + RESERVE_BYTES
 
     /** A disk error: Paused(LowStorage) when the disk is full (the user frees space and resumes), else Failed. */
-    private fun diskFailure(a: Artifact, error: MurmurError): Outcome.Err {
-        if (error == MurmurError.LowStorage || (error is MurmurError.StorageFailed && outOfSpace(a))) {
+    private fun diskFailure(a: Artifact, into: ModelStorage, error: MurmurError): Outcome.Err {
+        if (error == MurmurError.LowStorage || (error is MurmurError.StorageFailed && outOfSpace(a, into))) {
             log.event("install_low_storage", "artifact" to a.id.value, "during" to "install", "code" to error.code)
-            states.set(a.id, InstallState.Paused(storage.bytesDone(a), a.downloadBytes, MurmurError.LowStorage))
+            states.setProgress(a.id, InstallState.Paused(into.bytesDone(a), a.downloadBytes, MurmurError.LowStorage))
             return Outcome.Err(MurmurError.LowStorage)
         }
-        return fail(a.id, error)
+        return fail(states::setProgress, a.id, error)
     }
 
     private suspend fun prepare(a: Artifact, marker: InstalledMarker) {
         val p = preparer() ?: return
-        states.set(a.id, InstallState.Preparing(0f))
+        states.setProgress(a.id, InstallState.Preparing(0f))
         val r = try {
-            p.prepareArtifact(a.id) { states.set(a.id, InstallState.Preparing(it.coerceIn(0f, 1f))) }
+            p.prepareArtifact(a.id) { states.setProgress(a.id, InstallState.Preparing(it.coerceIn(0f, 1f))) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -223,9 +279,9 @@ class ArtifactInstaller(
         }
     }
 
-    private fun fail(id: ArtifactId, error: MurmurError): Outcome.Err {
+    private fun fail(set: (ArtifactId, InstallState) -> Unit, id: ArtifactId, error: MurmurError): Outcome.Err {
         log.event("install_failed", "artifact" to id.value, "code" to error.code)
-        states.set(id, InstallState.Failed(error))
+        set(id, InstallState.Failed(error))
         return Outcome.Err(error)
     }
 

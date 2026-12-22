@@ -123,16 +123,19 @@ class DefaultModelResolver(
         val entry = c.models.firstOrNull { m -> m.artifacts.any { it.id == id } }
             ?: return Outcome.Err(MurmurError.CatalogInvalid("unknown artifact"))
         val art = entry.artifacts.first { it.id == id }
-        val dir = when (val st = installed.state(id).first()) {
+        val st = installed.state(id).first()
+        val dir = when (st) {
             is InstallState.Installed -> st.dir
             is InstallState.Preparing -> artifactDir?.invoke(id)
             else -> null
         } ?: return Outcome.Err(MurmurError.CatalogInvalid("not installed"))
+        // Preparing = a first install whose files were just verified against the catalog.
+        val inst = st as? InstallState.Installed
         val dev = device.ensure()
         val bench = BenchScores.lookup(benchmarks.latest(id).first())
         val ranked = ArtifactSelector.ranked(entry, dev, UnitPreference.Auto, bench, setOf(id), health)
             .filter { it.artifact.id == id }
-        val specs = ranked.map { loadSpec(entry, art, it.unit, dir) }
+        val specs = ranked.map { loadSpec(entry, art, it.unit, dir, inst?.let(::contentId) ?: catalogContentId(art)) }
         return Outcome.Ok(
             when (entry.kind) {
                 ModelKind.ASR -> {
@@ -155,7 +158,7 @@ class DefaultModelResolver(
                     PrepareTargets(
                         kind = ModelKind.LLM,
                         specs = specs,
-                        llm = LlmPrepare(traits.template, traits.promptProfile, traits.nCtx, gguf.sha256, mem),
+                        llm = LlmPrepare(traits.template, traits.promptProfile, traits.nCtx, inst?.let { installedSha(it, gguf) } ?: gguf.sha256, mem),
                     )
                 }
                 ModelKind.OCR_DET, ModelKind.OCR_REC -> {
@@ -186,9 +189,9 @@ class DefaultModelResolver(
     private suspend fun benchSpecsOrErr(entry: ModelEntry, candidate: Candidate): Outcome<BenchSpecs> {
         val c = withTimeoutOrNull(CATALOG_WAIT_MS) { catalog.loaded() } ?: catalog.catalog.value
         val art = candidate.artifact
-        val dir = (installed.state(art.id).first() as? InstallState.Installed)?.dir
+        val inst = installed.state(art.id).first() as? InstallState.Installed
             ?: return Outcome.Err(MurmurError.CatalogInvalid("not installed"))
-        val main = loadSpec(entry, art, candidate.unit, dir)
+        val main = loadSpec(entry, art, candidate.unit, inst.dir, contentId(inst))
         val dev = device.ensure()
         val defaults = Settings()
         return when (entry.kind) {
@@ -197,7 +200,7 @@ class DefaultModelResolver(
                 if (RuntimeKeys.isBatchAsr(art.runtime) && vad == null) Outcome.Err(MurmurError.NoVadModel)
                 else Outcome.Ok(BenchSpecs(main, vad = vad))
             }
-            ModelKind.LLM -> ggufFile(art)?.let { Outcome.Ok(BenchSpecs(main, modelSha256 = it.sha256)) }
+            ModelKind.LLM -> ggufFile(art)?.let { Outcome.Ok(BenchSpecs(main, modelSha256 = installedSha(inst, it))) }
                 ?: Outcome.Err(MurmurError.CatalogInvalid("no gguf"))
             ModelKind.OCR_DET, ModelKind.OCR_REC -> {
                 val partnerId = if (entry.kind == ModelKind.OCR_DET) c.defaults.ocrRec else c.defaults.ocrDet
@@ -239,15 +242,16 @@ class DefaultModelResolver(
             memoryMb = MemoryEstimate.mb(entry, primary.artifact, primary.unit),
             nCtx = traits.nCtx,
             prefixTokens = traits.prefixTokens,
-            modelSha256 = gguf.sha256,
+            // The GGUF really on disk: an outdated install keeps its own hash until the update is swapped in.
+            modelSha256 = installedSha(r.installed.getValue(primary.artifact.id), gguf),
             speed = speed,
         ) to null
     }
 
     /** Ranked installed candidates of one model; a pinned unit nothing installed serves falls back to Auto. */
     private suspend fun rank(entry: ModelEntry, dev: DeviceProfile, settings: Settings): Ranked {
-        val dirs = mutableMapOf<ArtifactId, String>()
-        for (a in entry.artifacts) (installed.state(a.id).first() as? InstallState.Installed)?.let { dirs[a.id] = it.dir }
+        val dirs = mutableMapOf<ArtifactId, InstallState.Installed>()
+        for (a in entry.artifacts) (installed.state(a.id).first() as? InstallState.Installed)?.let { dirs[a.id] = it }
         val records = entry.artifacts.associate { a -> a.id to benchmarks.latest(a.id).first() }
         val bench = BenchScores.lookup(records.values.flatten())
         val pref = settings.unitPreference[entry.id.value] ?: UnitPreference.Auto
@@ -263,10 +267,10 @@ class DefaultModelResolver(
     private class Ranked(
         val entry: ModelEntry,
         val ranked: List<Candidate>,
-        val dirs: Map<ArtifactId, String>,
+        val installed: Map<ArtifactId, InstallState.Installed>,
         val records: Map<ArtifactId, List<BenchmarkRecord>>,
     ) {
-        fun spec(c: Candidate): LoadSpec = loadSpec(entry, c.artifact, c.unit, dirs.getValue(c.artifact.id))
+        fun spec(c: Candidate): LoadSpec = installed.getValue(c.artifact.id).let { loadSpec(entry, c.artifact, c.unit, it.dir, contentId(it)) }
     }
 
     companion object {
@@ -288,10 +292,25 @@ class DefaultModelResolver(
         }
 
         /**
+         * sha256 of [gguf] as installed (installed.json), not as the catalog lists it: they differ while an update is
+         * pending. A legacy install without the hash gets a name of that install, never another file's hash.
+         */
+        fun installedSha(st: InstallState.Installed, gguf: app.murmur.core.catalog.FileSpec): String =
+            st.sha256[gguf.name] ?: "unverified-${st.installedAtMs}-${st.bytesOnDisk}"
+
+        /** [LoadSpec.contentId] of an installed artifact: its files' sha256s, or the install's name when unknown. */
+        fun contentId(st: InstallState.Installed): String =
+            if (st.sha256.isEmpty()) "unverified-${st.installedAtMs}-${st.bytesOnDisk}"
+            else st.sha256.toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
+
+        private fun catalogContentId(a: Artifact): String =
+            a.files.sortedBy { it.name }.joinToString(",") { "${it.name}=${it.sha256.lowercase()}" }
+
+        /**
          * The spec an inference process loads. For archives that extract into one folder (layout role "dir") the
          * spec's dir is that folder and the role is dropped, so the layout paths are relative to [LoadSpec.dir].
          */
-        fun loadSpec(entry: ModelEntry, a: Artifact, unit: ComputeUnit, installedDir: String): LoadSpec {
+        fun loadSpec(entry: ModelEntry, a: Artifact, unit: ComputeUnit, installedDir: String, contentId: String? = null): LoadSpec {
             val sub = a.layout[CatalogValidator.LAYOUT_DIR]
             val options = buildMap {
                 entry.llm?.let { l ->
@@ -310,6 +329,7 @@ class DefaultModelResolver(
                 layout = a.layout - CatalogValidator.LAYOUT_DIR,
                 maxWindowSec = a.maxWindowSec,
                 options = options,
+                contentId = contentId,
             )
         }
     }

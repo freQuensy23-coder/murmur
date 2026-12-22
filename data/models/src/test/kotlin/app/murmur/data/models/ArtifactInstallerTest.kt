@@ -88,7 +88,10 @@ class ArtifactInstallerTest {
         val marker = storage.readMarker(plain.id)!!
         assertTrue(marker.prepared)
         assertEquals(mapOf("model.onnx" to fModel.sha256, "tokens.txt" to fTokens.sha256), marker.files)
-        assertEquals(InstallState.Installed(storage.dir(plain.id).absolutePath, marker.bytesOnDisk), downloads.states.get(plain.id))
+        assertEquals(
+            InstallState.Installed(storage.dir(plain.id).absolutePath, marker.bytesOnDisk, marker.files, marker.installedAtMs),
+            downloads.states.get(plain.id),
+        )
     }
 
     @Test

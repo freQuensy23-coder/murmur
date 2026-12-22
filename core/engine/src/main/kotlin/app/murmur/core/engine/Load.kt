@@ -26,6 +26,11 @@ data class LoadSpec(
     val maxWindowSec: Double? = null,
     /** Runtime knobs (threads, n_ctx, use_mmap, power mode...). Keys: [LoadOptions]. */
     val options: Map<String, String> = emptyMap(),
+    /**
+     * Identity of the files in [dir] (their sha256s): an update swaps new files into the same [dir], and a warm engine
+     * must not count as loaded for a spec whose files changed. Null = not known (tests, fakes).
+     */
+    val contentId: String? = null,
 )
 
 @Serializable
