@@ -29,11 +29,11 @@ switches it).
 | `context.schema.v2.json` | ctx v2 = app + field (from accessibility) + screen OCR lines. **Current.** | Schema bump |
 | `context.schema.v1.json` | ctx v1 (structured screen: conversation, ranked terms). Superseded; still rendered unchanged. | — |
 | `render.py` | **Executable spec** of the prompt: sanitising, ctx v1 layout, ctx v2 layout (`render_context_v2`, `CTX2_DEFAULT`, `ocr_terms`), style line, chat templates (thinking off), profiles, cache prefix. Used by the data, training and eval pipelines. | Prompt release |
-| `guard.py` | **Executable spec** of the deterministic output guard (pre-LLM `precheck`, post-LLM `guard`). The Kotlin port must pass `tests/test_guard.py`. | Guard release |
+| `guard.py` | **Executable spec** of the deterministic steps around the LLM (pre-LLM `precheck`: skip on silence or hesitation sounds only; post-LLM `guard`: strip chat-template control strings, fall back to the transcript on an empty answer). It judges nothing the model wrote. The Kotlin port must pass `tests/test_guard.py`. | Guard release |
 | `examples/golden_*` | ctx v1 goldens (v1 prompts) — must never change. | never |
 | `examples/ctxv2_*` | ctx v2 goldens: `.input.json` (OCR lines from real screenshot ground truth), `.context.txt` (`render_context`), `.{qwen3.5,lfm3}.{default.v1,default.v4}.txt` (full prompt; `render.GOLDEN_V2_PROFILES`). The Kotlin renderer must reproduce them byte-for-byte. | `python3 render.py --regen-goldens` |
 | `eval/` | Dev/test sets (v1 superseded, v2 current), smoke cases, OCR fixture, scorer, harness, reports. | — |
-| `tests/` | `make test`: v1 goldens + chat templates, v2 renderer rules + goldens + set validity, scorer, guard contract. | — |
+| `tests/` | `make test`: v1 goldens + chat templates, v2 renderer rules + goldens + set validity, scorer, pre/post-LLM step contract. | — |
 
 ## Request assembly (byte-exact, cache-friendly)
 
@@ -64,8 +64,9 @@ Screen text (OCR, nearest to the field first):        (if any line survives the 
 * Thinking disabled: Qwen3.5/Qwen3 → `<think>\n\n</think>\n\n`; LFM3 → `<think></think>`; LFM2.5 has no thinking.
 * Decoding: greedy (temperature 0, top-k 1), no repetition/presence penalty, `n_predict = min(1024, 2·transcript_tokens + 64)`,
   stop at `<|im_end|>`.
-* App flow around the LLM: `guard.precheck(transcript)` first (noise/filler-only/known ASR hallucinations → insert
-  nothing, no LLM call); then the LLM; then `guard.guard(transcript, output, ctx)` (fallback to the raw transcript).
+* App flow around the LLM: `guard.precheck(transcript)` first (no word or only hesitation sounds → insert nothing, no
+  LLM call); then the LLM; then `guard.guard(transcript, output, ctx)` (the model text as written; the raw transcript
+  only when the model returned nothing). No rule judges or rejects the model's text (guard.v3.0).
 
 ## Rules for editing the prompt
 
@@ -73,7 +74,8 @@ Screen text (OCR, nearest to the field first):        (if any line survives the 
 2. `make -C prompts sets goldens test`, then run the dev sweep (`make -C prompts sweep SET=dev.v2 PROFILES=…`) and compare
    with `make -C prompts report SET=dev.v2`. Look at the held-out test set only for the final candidates, once, with a
    ship rule written down before the run (PROMPT_EVAL.md §R).
-3. The guard (`guard.py`, `GUARD_VERSION`) is frozen; a rule change is accepted on dev runs only and bumps the version.
+3. `guard.py` (`GUARD_VERSION`) is frozen; any change bumps the version. It must not grow rules that judge, reject or
+   rewrite the model's text (length, loop, script, preamble, distractor, leaked-tag heuristics were removed on purpose).
 4. If ml/ocr or ml/screens change, `run_eval.py` refuses the stale sets: rebuild (`make -C prompts sets goldens test`)
    and re-run before comparing numbers.
 5. Users edit only the default instructions (stock models) and "My preferences" (all models). "Reset to default"

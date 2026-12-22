@@ -16,8 +16,8 @@ Results and decisions: `docs/ml/PROMPT_EVAL.md`. Everything here is stdlib Pytho
 | `sets/dev.v2dense.jsonl` | 45 context-relevant dev cases re-rendered on dense screens (inner display, keyboard hidden, long history): the budget/order measurement (`build_v2 --dense`). |
 | `device_prompt_bench.py` | Prefix/request prefill cost per profile and greedy parity with the host runs, on the phone over adb or on the host with `--local`. |
 | `score.py` | Deterministic scorer (no LLM judge). `--raw` scores the transcript itself (identity baseline). |
-| `run_eval.py` | Harness: llama-server, greedy, cached system prefix, N parallel slots; writes raw + guarded outputs. |
-| `report.py` | Re-scores stored runs (raw and after `prompts/guard.py`), guard statistics, per-category tables (`--by-category`, `--stage final` for after the guard); warns on runs made on other contexts. |
+| `run_eval.py` | Harness: llama-server, greedy, cached system prefix, N parallel slots; writes the model outputs. |
+| `report.py` | Re-scores stored runs (the model output), harmful-output and lost-case counts, per-category tables (`--by-category`); warns on runs made on other contexts. |
 | `sweep.sh`, `models.json` | Sequential model × profile × set sweeps; local GGUF paths of the stock models. |
 | `run_smoke.py`, `smoke_cases.v1.jsonl` | Phase-1 smoke harness (kept for history; superseded). |
 
@@ -73,7 +73,7 @@ terms in Cyrillic), `whisper` (punctuated, may keep fillers and hallucinate tail
 ## Running
 
 ```
-make -C prompts test                                   # unit tests (renderer v1+v2 goldens, chat templates, scorer, guard)
+make -C prompts test                                   # unit tests (renderer v1+v2 goldens, chat templates, scorer, guard.py)
 make -C prompts eval M=q2b PROFILE=default.v1 SET=dev.v2    # shipped stock prompt on the OCR-context dev set
 tools/heavy python3 prompts/eval/run_eval.py --m q2b --profile default.v1 --set dev.v2 \
     --ctx2 '{"order":"reading"}' --tag _reading         # ctx v2 option ablation (overrides the profile's ctx2)
@@ -94,7 +94,7 @@ varies between runs, so a rerun can differ in a few greedy outputs (measured: se
 
 Every v2 case stores `meta.render.producer`, a hash of the ml/ocr and ml/screens sources that built its context
 (`cases/fingerprint.py`). `run_eval.py` refuses a set built by another producer (`--allow-stale` overrides); rebuild with
-`make -C prompts sets`. Runs record `producer`, `guard_version` and `ctx2` in their `.meta.json`.
+`make -C prompts sets`. Runs record `producer` and `ctx2` in their `.meta.json` (runs made before guard.v3.0 also `guard_version` and after-guard scores).
 
 ## No-screen contexts
 
