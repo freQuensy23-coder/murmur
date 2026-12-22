@@ -415,4 +415,45 @@ class ModelsControllerTest {
         advanceUntilIdle()
         assertEquals(listOf(a.id), downloads)
     }
+
+    @Test
+    fun updateResumeAndCancelOfAnOutdatedModelReachTheInstaller() = runTest(UnconfinedTestDispatcher()) {
+        val updates = mutableListOf<Pair<ArtifactId, Boolean>>()
+        val paused = mutableListOf<ArtifactId>()
+        val cancelled = mutableListOf<ArtifactId>()
+        val a = cpuArtifact(asr)
+        val base = InstallState.Installed("/m/${a.id}", 1, update = app.murmur.core.store.ModelUpdate(a.downloadBytes))
+        fun with(p: InstallState?) = mapOf<ArtifactId, InstallState>(a.id to base.copy(update = base.update!!.copy(progress = p)))
+        val states = MutableStateFlow(with(null))
+        val repo = object : app.murmur.core.store.InstalledModelsRepository {
+            override val states = states
+            override fun state(id: ArtifactId) = states.map { it[id] ?: InstallState.NotInstalled }
+            override suspend fun download(id: ArtifactId, wifiOnly: Boolean) { error("an update is not a download") }
+            override suspend fun update(id: ArtifactId, wifiOnly: Boolean) { updates += id to wifiOnly }
+            override suspend fun cancelUpdate(id: ArtifactId) { cancelled += id }
+            override suspend fun pause(id: ArtifactId) { paused += id }
+            override suspend fun delete(id: ArtifactId) {}
+            override suspend fun storage() = app.murmur.core.store.StorageInfo(0, 0)
+        }
+        val w = World(settings = Settings(wifiOnlyDownloads = false))
+        val deps = ModelsDeps(w.catalog, repo, w.benchmarks, w.runner, w.settings, w.custom, w.device, w.health, ensureDevice = { FakeDeviceProfileRepository.EMULATOR })
+        val c = ModelsController(deps, backgroundScope)
+        advanceUntilIdle()
+        c.update(asr.id)
+        advanceUntilIdle()
+        assertEquals("the download policy of the settings", listOf(a.id to false), updates)
+        states.value = with(InstallState.Downloading(10, 100, 5))
+        advanceUntilIdle()
+        c.pause(asr.id)
+        advanceUntilIdle()
+        assertEquals(listOf(a.id), paused)
+        states.value = with(InstallState.Failed(MurmurError.ChecksumMismatch))
+        advanceUntilIdle()
+        c.resume(asr.id)
+        advanceUntilIdle()
+        assertEquals(listOf(a.id to false, a.id to false), updates)
+        c.cancelUpdate(asr.id)
+        advanceUntilIdle()
+        assertEquals(listOf(a.id), cancelled)
+    }
 }

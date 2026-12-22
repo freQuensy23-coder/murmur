@@ -89,6 +89,11 @@
     <string name="detail_resume">Продолжить</string>
     <string name="detail_download_again">Скачать заново</string>
     <string name="detail_not_available_yet">Пока недоступна</string>
+    <string name="models_update_available">Доступно обновление</string>
+    <string name="detail_update_title">Обновление · %1$s</string>
+    <string name="detail_update_body">Доступна новая версия модели. Текущая работает, пока новая не скачается и не пройдёт проверку.</string>
+    <string name="detail_update_action">Обновить (%1$s)</string>
+    <string name="detail_update_cancel">Отменить обновление</string>
 
     <string name="bench_title">Тест на этом телефоне</string>
     <string name="bench_last_run">Последний запуск %1$s</string>

@@ -70,6 +70,7 @@ object HubTags {
     const val UNIT_PICKER = "models-unit-picker"
     const val ACTION_BAR = "models-action-bar"
     const val EXTRA_DOWNLOAD = "models-extra-download"
+    const val UPDATE = "models-update"
     const val LOADING = "models-loading"
     fun row(id: ModelId) = "model-row-${id.value}"
     fun support(id: ModelId) = "support-row-${id.value}"
@@ -309,6 +310,11 @@ private fun RowExtra(row: ModelRow) {
             Text(stringResource(R.string.models_selected_download), style = t.caption, color = c.accentInk, modifier = Modifier.padding(top = 10.dp))
         }
         else -> DownloadProgress(s)
+    }
+    row.update?.let { u ->
+        val us = u.state
+        if (us == null) Text(stringResource(R.string.models_update_available), style = t.caption, color = c.accentInk, modifier = Modifier.padding(top = 10.dp))
+        else DownloadProgress(us)
     }
     if (row.previewOnly) Text(stringResource(R.string.models_preview_only), style = t.caption, color = c.ink3, modifier = Modifier.padding(top = 10.dp))
 }

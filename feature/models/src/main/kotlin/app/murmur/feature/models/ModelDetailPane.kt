@@ -83,6 +83,8 @@ internal fun ModelDetailScreen(controller: ModelsController, deps: ModelsDeps, i
                 onDelete = { controller.requestDelete(id, Surface.DETAIL) },
                 onPin = { controller.pinUnit(id, it) },
                 onBenchmark = { controller.runBenchmark(id, Surface.DETAIL) },
+                onUpdate = { controller.update(id) },
+                onCancelUpdate = { controller.cancelUpdate(id) },
             )
         } else if (onBack != null) {
             TopBar(title = "", onBack = onBack)
@@ -110,6 +112,8 @@ internal fun ModelDetailContent(
     onPin: (ComputeUnit?) -> Unit,
     onBenchmark: () -> Unit,
     modifier: Modifier = Modifier,
+    onUpdate: () -> Unit = {},
+    onCancelUpdate: () -> Unit = {},
 ) {
     val c = MurmurTheme.colors
     val t = MurmurTheme.type
@@ -155,6 +159,7 @@ internal fun ModelDetailContent(
                 view.extraDownload?.takeIf { it.purpose == ExtraDownload.Purpose.CPU_VERSION }?.let {
                     ExtraDownloadBlock(it, onPause, onResume, Modifier.padding(top = 12.dp))
                 }
+                view.update?.let { UpdateBlock(it, onUpdate, onPause, onResume, onCancelUpdate, Modifier.padding(top = 16.dp)) }
             }
             if (kind != ModelKind.VAD && view.row.state != RowState.InTraining) {
                 BenchSection(view, kind, nowMs, onBenchmark)
@@ -290,6 +295,50 @@ private fun ExtraDownloadBlock(extra: ExtraDownload, onPause: () -> Unit, onResu
             is RowState.Failed ->
                 MurmurButton(stringResource(R.string.detail_download_again), onResume, Modifier.fillMaxWidth().padding(top = 12.dp), style = ButtonStyle.Outline, leadingIcon = MurmurIcons.refresh)
             else -> Unit
+        }
+    }
+}
+
+/**
+ * New weights for the installed model: "Update · 1.2 GB", why, and "Update (1.2 GB)"; once started the update's
+ * progress with Pause / Resume / Download again and "Cancel update". The installed model keeps working meanwhile.
+ */
+@Composable
+private fun UpdateBlock(
+    update: UpdateView,
+    onUpdate: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = MurmurTheme.colors
+    val t = MurmurTheme.type
+    val loc = HubTexts.locale()
+    val size = Format.sizeText(update.bytes, loc)
+    Column(modifier.fillMaxWidth().testTag(HubTags.UPDATE)) {
+        Text(stringResource(R.string.detail_update_title, size), style = t.label, color = c.ink2)
+        Text(stringResource(R.string.detail_update_body), style = t.caption, color = c.ink3, modifier = Modifier.padding(top = 2.dp))
+        val s = update.state
+        if (s == null) {
+            MurmurButton(
+                stringResource(R.string.detail_update_action, size), onUpdate,
+                Modifier.fillMaxWidth().padding(top = 12.dp), style = ButtonStyle.Outline, leadingIcon = MurmurIcons.dl,
+            )
+            return@Column
+        }
+        DownloadProgress(s, onPaddingTop = 8.dp)
+        when (s) {
+            is RowState.Downloading, is RowState.Queued ->
+                MurmurButton(stringResource(R.string.detail_pause), onPause, Modifier.fillMaxWidth().padding(top = 12.dp), style = ButtonStyle.Secondary, leadingIcon = MurmurIcons.pause)
+            is RowState.Paused ->
+                MurmurButton(stringResource(R.string.detail_resume), onResume, Modifier.fillMaxWidth().padding(top = 12.dp), style = ButtonStyle.Outline, leadingIcon = MurmurIcons.refresh)
+            is RowState.Failed ->
+                MurmurButton(stringResource(R.string.detail_download_again), onResume, Modifier.fillMaxWidth().padding(top = 12.dp), style = ButtonStyle.Outline, leadingIcon = MurmurIcons.refresh)
+            else -> Unit
+        }
+        if (s is RowState.Downloading || s is RowState.Queued || s is RowState.Paused || s is RowState.Failed) {
+            MurmurButton(stringResource(R.string.detail_update_cancel), onCancel, Modifier.fillMaxWidth().padding(top = 8.dp), style = ButtonStyle.Outline)
         }
     }
 }

@@ -338,4 +338,27 @@ class HubLogicTest {
         assertEquals(other.id, HubLogic.nextAfterDelete(llm, inp))
         assertNull(HubLogic.nextAfterDelete(llm, input(emulator, installed(llm.artifacts.map { it.id }))))
     }
+
+    /** Outdated weights (the catalog changed the files' sha256): still installed and in use, plus "Update". */
+    @Test
+    fun anOutdatedInstallIsReadyWithAnUpdateAndNeverNotDownloaded() {
+        val cpu = cpuArtifact(asr)
+        val outdated = InstallState.Installed("/m/${cpu.id}", 1, update = app.murmur.core.store.ModelUpdate(cpu.downloadBytes))
+        val inp = input(emulator, mapOf(cpu.id to outdated), settings = Settings(asrModel = asr.id))
+        val row = HubLogic.row(asr, inp)
+        assertEquals(RowState.InUse, row.state)
+        assertEquals(UpdateView(cpu, cpu.downloadBytes, null), row.update)
+        assertEquals(row.update, HubLogic.detail(asr, inp).update)
+        assertEquals(DetailAction.InUse, HubLogic.detail(asr, inp).action)
+        assertTrue("an outdated artifact is not downloaded again by Download", HubLogic.downloadPlan(asr, inp).none { it == cpu.id })
+        assertTrue(HubLogic.benchCandidates(asr, inp).isNotEmpty())
+        // The update's progress is the block's; a full disk shows the storage banner.
+        val paused = outdated.copy(update = outdated.update!!.copy(progress = InstallState.Paused(5, cpu.downloadBytes, MurmurError.LowStorage)))
+        val inp2 = input(emulator, mapOf(cpu.id to paused), settings = Settings(asrModel = asr.id))
+        assertEquals(RowState.Paused(5, cpu.downloadBytes, MurmurError.LowStorage), HubLogic.row(asr, inp2).update!!.state)
+        assertEquals(RowState.InUse, HubLogic.row(asr, inp2).state)
+        assertNotNull(HubLogic.storageProblem(HubTab.SPEECH, inp2))
+        // Up to date: nothing to offer.
+        assertNull(HubLogic.row(asr, input(emulator, installed(cpu.id))).update)
+    }
 }
