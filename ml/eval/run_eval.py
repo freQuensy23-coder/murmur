@@ -193,8 +193,9 @@ def main(argv=None) -> int:
     hard_sets = {scoring.set_name(d) for d in a.data if str(d).endswith("hard_test.jsonl") or "hard" in Path(str(d)).name}
     gen_rows = [r for r in rows if r.get("set") not in hard_sets] if hard_sets else rows
     gen_grows = [r for r in grows if r.get("set") not in hard_sets] if hard_sets else grows
-    gen_summ = metrics.summarize(gen_rows) if hard_sets and gen_rows else summ
-    gen_gsumm = metrics.summarize(gen_grows) if hard_sets and gen_grows else gsumm
+    # a hard-only run has no general rows: its general gates are NO_DATA, never measured on the hard rows
+    gen_summ = (metrics.summarize(gen_rows) if gen_rows else {"overall": {}}) if hard_sets else summ
+    gen_gsumm = (metrics.summarize(gen_grows) if gen_grows else {"overall": {}}) if hard_sets else gsumm
     g = gates.evaluate(gen_summ, backend=kind)
     guarded = {"summary": gsumm, "gates": gates.evaluate(gen_gsumm, backend=kind),
                "fired": sum(n for k, n in reasons.items() if k not in ("ok", "repaired")), "reasons": reasons,
