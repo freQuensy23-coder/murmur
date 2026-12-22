@@ -31,7 +31,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import random
 import re
 import sys
 import unicodedata
@@ -442,8 +441,7 @@ def unicode_tables() -> dict:
     }
 
 
-IGNORECASE_PATTERNS = {"guard._HALLU_FULL": guard._HALLU_FULL, "guard._HALLU_TAIL": guard._HALLU_TAIL,
-                       "guard._LABEL": guard._LABEL, "render._CLOCK": render._CLOCK}
+IGNORECASE_PATTERNS = {"render._CLOCK": render._CLOCK}
 
 
 def _literals(parsed, out: set[int]) -> None:
@@ -499,8 +497,7 @@ def guard_units() -> dict:
     outs = ["```bash\nls -la\n```", "```\n```", "«\"x\"»", "''x''", "\u201cHello\u201d", "`ls`", "\"a\" b \"c\"",
             "<think>a</think><think>b</think> Text", "a</think>b", "<|im_start|>assistant\nHi<|endoftext|>",
             "Результат: Готово.", "OUTPUT : done", "edited text: yes", "  \"\u00abx\u00bb\"  ", "Text",
-            # re.I: Cyrillic letters that sre treats as equal (\u1c84/\u1c85 ~ т, \u1c83 ~ с), the dotless i, and
-            # letters it does not equate (\u1c82 is the Cyrillic о, not the Latin o; a ligature is one character)
+            # label-like prefixes with case-variant letters (kept verbatim since guard.v3.0)
             "\u1c84ек\u1c83\u1c85: готово", "\u0130TEXT: done", "\u1c82utput: done", "Te\ufb06: done", "ResuL\u0167: x"]
     repairs = [{"output": o, "transcript": tr, "result": guard.repair(o, tr)} for o in outs for tr in ("ls", "\"quoted\" text", "```x")]
     pre = ["Субтитры подготовила Мария", "СУБТИТРЫ СДЕЛАЛ X Y", "[ silence ]", "( Музыка )", "please subscribe now",
@@ -509,8 +506,7 @@ def guard_units() -> dict:
            "…", "—", "ээ… ну", "Hmm, UH-HUH", "спасибо за просмотр", "Подписывайтесь на канал!",
            "please subscribe\u2028to the channel", "Субтитры сделал X\rY", "ok. Субтитры сделал Dima\u0085Torzok",
            "Буду в пять. Субтитры делал А\u2029Б", "Thanks for watching!\r",
-           # re.I equivalences of sre (long s, Kelvin sign, Cyrillic small letter rounded ve) and a ligature it does
-           # not split (U+FB06 is not "st"; ICU's full case folding would match it)
+           # former hallucination phrases with case-variant letters (passed on since guard.v3.0)
            "plea\u017fe \u017fub\u017fcribe", "dimatorzo\u212a", "[ \u017filence ]", "ok. \ufb06op. Thanks for watching",
            "Ок. Продолжение \u1c83ледует", "\u1c80ᲂт тишина"]
     prechecks = [{"transcript": t, "result": jres(guard.precheck(t))} for t in pre]
@@ -524,9 +520,6 @@ def guard_units() -> dict:
                 fallbacks.append({"transcript": t, "ctx": c, "result": guard.fallback_text(t, c)})
     tg = {"v": 2, "app": {"package": "p", "category": "messaging"}, "field": {"kind": "message"}}
 
-    def screen(*names):
-        return {**tg, "screen": {"size": [W, H], "lines": [{"text": "написала " + n, "conf": 1.0, "box": [52, 300 + 100 * i, 600, 348 + 100 * i]}
-                                                          for i, n in enumerate(names)]}}
     adr = {"v": 2, "app": {"package": "p", "category": "address"}, "field": {"kind": "address"}}
     pairs = [("one two three", "One \u00b2\u00b3\u2074\u2075 \u2076\u2077\u2078\u2079 \u00b9\u00b2\u00b3\u2074 two three.", tg),
              ("one two three", "One 2345 6789 1234 two three.", tg),
@@ -538,81 +531,8 @@ def guard_units() -> dict:
              ("саша собака гмейл точка ком", "sasha@gmail.com", adr),
              ("\u0130stanbul is big and \u0131 know it", "Стамбул большой, и я это знаю.", tg),
              ("купи молоко хлеб и яйца пожалуйста", "Купи молоко, хлеб и яйца, пожалуйста.\u2028", tg),
-             ("ну э-э короче да", "Да.", tg),
-             # re.I as sre has it: ligatures are single characters (ICU's full case folding would see "st" / "fi"
-             # and report R2), the dotted and dotless i and the long s equal i and s, Cyrillic variant letters
-             ("hello there friend", "\ufb06yle: casual. Hello there friend", tg),
-             ("hello there friend", "Text already in the \ufb01eld: Hello there friend", tg),
-             ("hello there friend", "\ufb05yle: casual. Hello there friend", tg),
-             ("hello there friend", "\u017ftyle: casual. Hello there friend", tg),
-             ("hello there friend", "Dictation language: English. Hello there friend", tg),
-             ("hello there friend", "\u0130 cannot. Hello there friend", tg),
-             ("hello there friend", "\u0131 cannot. Hello there friend", tg),
-             ("hello there friend", "\u017fure. Hello there friend", tg),
-             ("hello there friend", "o\u212aay, here: Hello there friend", tg),
-             ("hello there friend", "\ufb00 Hello there friend", tg),
-             ("привет друг мой", "В\u1c82т исправленный текст: привет друг мой", tg),
-             ("привет друг мой", "Извини\u1c85е, но привет друг мой", tg),
-             # R4 limits: words out <= 1.5 * in + 4 (4 in -> 10 ok, 11 not), out >= 0.3 * in when in >= 8,
-             # characters out <= 2.5 * in + 40 (20 in -> 90 ok, 91 not)
-             ("red blue green gold", "red blue green gold blue red gold green red blue", tg),
-             ("red blue green gold", "red blue green gold blue red gold green red blue gold", tg),
-             ("one two three four five six seven eight nine ten", "one two three", tg),
-             ("one two three four five six seven eight nine ten", "one two", tg),
-             ("one two three four five six seven eight", "one two three", tg),
-             ("one two three four five six seven eight", "one two", tg),
-             ("one two three four five six seven", "one", tg),
-             ("supercalifragilistic", ("supercalifragilistic " * 4).strip() + "?!.,;:!", tg),
-             ("supercalifragilistic", ("supercalifragilistic " * 4).strip() + "?!.,;:!?", tg),
-             # R6: novel share > 0.5 (3 of 6 is not more than half, 4 of 7 and 3 of 5 are)
-             ("please send the report today morning", "Report today morning zebra quantum violin.", tg),
-             ("please send the report today morning", "Report today morning zebra quantum violin xylophone.", tg),
-             ("please send the report today morning", "Report today zebra quantum violin.", tg),
-             ("please send the report today morning", "Report today morning zebra quantum 2024 violin.", tg),
-             # R7: a screen name at similarity exactly 0.6 is spoken; a rival exactly 0.15 better is a swap
-             ("позвони олег завтра утром", "Позвони Elena завтра утром.", screen("Elena")),
-             ("позвони олег завтра утром", "Позвони Elena завтра утром.", screen("Elena", "Olya")),
-             ("позвони олег завтра утром", "Позвони Elena завтра утром.", screen("Elena", "Olga"))]
+             ("ну э-э короче да", "Да.", tg)]
     guards = [{"transcript": t, "output": o, "ctx": c, "result": jres(guard.guard(t, o, c))} for t, o, c in pairs]
-    # re.I spellings of the guard's phrases: letters swapped for characters sre equates with them, for ligatures
-    # and other one-to-many foldings it does not apply, and for unrelated cased characters (seeded, deterministic)
-    rng = random.Random(20261119)
-    lig = {"st": "\ufb06\ufb05", "fi": "\ufb01", "ff": "\ufb00", "fl": "\ufb02", "ss": "\u00df\u1e9e"}
-    traps = "\u0130\u0131\u212a\u212b\u017f\u01f0\u0149\u1e96\u13a0\u1c80\u1c82\u1c84\u1c88\u0345\u00b5"
-
-    def respell(phrase: str) -> str:
-        out, i = [], 0
-        while i < len(phrase):
-            two = phrase[i:i + 2].lower()
-            if two in lig and rng.random() < 0.3:
-                out.append(rng.choice(lig[two]))
-                i += 2
-                continue
-            ch, r = phrase[i], rng.random()
-            if ch.isalpha() and r < 0.25:
-                out.append(rng.choice([chr(x) for x in re_i[ord(ch.lower())]]))
-            elif ch.isalpha() and r < 0.35:
-                out.append(rng.choice(traps))
-            else:
-                out.append(ch)
-            i += 1
-        return "".join(out)
-    re_i = {int(k): v for k, v in ignorecase_table().items()}
-    leak = ["Style:", "Text already in the field", "Dictation language:", "Names and terms on screen", "<transcript>",
-            "sure", "certainly", "of course", "here's", "okay, here", "i'm sorry", "i cannot", "as an ai",
-            "Конечно,", "вот исправленный", "исправленный текст", "извините, но", "я не могу", "output:", "edited text:",
-            "текст:", "результат:", "отредактированный текст:"]
-    for _ in range(4):
-        for ph in leak:
-            o = respell(ph) + " Hello there friend"
-            guards.append({"transcript": "hello there friend", "output": o, "ctx": tg, "result": jres(guard.guard("hello there friend", o, tg))})
-    hallu = ["thanks for watching", "thank you for watching!", "продолжение следует...", "please subscribe", "dimatorzok",
-             "[blank_audio]", "субтитры сделал Dima", "редактор субтитров А.Синецкая", "спасибо за просмотр", "[ silence ]",
-             "( music )", "корректор А.Егорова", "подписывайтесь на канал"]
-    for _ in range(4):
-        for ph in hallu:
-            for t in (respell(ph), "Буду в пять. " + respell(ph)):
-                prechecks.append({"transcript": t, "result": jres(guard.precheck(t))})
     return {"words": words, "repair": repairs, "precheck": prechecks,
             "fallback_text": fallbacks, "guard": guards}
 

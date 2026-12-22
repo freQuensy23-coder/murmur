@@ -17,43 +17,31 @@ def ctx(cat="messaging", **kw):
 
 class Precheck(unittest.TestCase):
     def test_skip(self):
-        for t in ["", "  ", "э", "Ммм...", "ну э-э ммм", "uh um", "Um.", "[BLANK_AUDIO]", "Thanks for watching!",
-                  "Продолжение следует...", "Субтитры сделал DimaTorzok", "Субтитры создавал DimaTorzok",
-                  "Редактор субтитров А.Синецкая Корректор А.Егорова", "(музыка)", "Спасибо за просмотр!"]:
+        for t in ["", "  ", "э", "Ммм...", "ну э-э ммм", "uh um", "Um."]:
             self.assertTrue(g.precheck(t).skip, t)
 
     def test_keep(self):
-        for t in ["ну да", "ок", "Да, конечно.", "um yes", "thanks", "Продолжение следует завтра, обещаю"]:
+        # Anything with a word is passed on as recognised: no phrase list decides that speech was not speech.
+        for t in ["ну да", "ок", "Да, конечно.", "um yes", "thanks", "Продолжение следует завтра, обещаю",
+                  "Thanks for watching!", "Продолжение следует...", "Спасибо за просмотр!", "[BLANK_AUDIO]",
+                  "Буду через десять минут. Субтитры сделал DimaTorzok", "see you soon. Thanks for watching!"]:
             p = g.precheck(t)
-            self.assertFalse(p.skip, t)
-            self.assertEqual(p.transcript, t)
-
-    def test_tail(self):
-        p = g.precheck("Буду через десять минут. Субтитры сделал DimaTorzok")
-        self.assertEqual((p.skip, p.transcript, p.reason), (False, "Буду через десять минут.", "tail_removed"))
-        self.assertEqual(g.precheck("see you soon. Thanks for watching!").transcript, "see you soon.")
+            self.assertEqual((p.skip, p.transcript, p.reason), (False, t, "ok"), t)
 
 
 class Repair(unittest.TestCase):
     def test_think_and_tokens(self):
         self.assertEqual(g.repair("<think>\nhmm\n</think>\n\nПривет.", "привет"), "Привет.")
         self.assertEqual(g.repair("Привет.<|im_end|>", "привет"), "Привет.")
-        self.assertEqual(g.repair("</think>Привет.", "привет"), "Привет.")
 
-    def test_labels_quotes(self):
-        self.assertEqual(g.repair("Output: Hello there.", "hello there"), "Hello there.")
-        self.assertEqual(g.repair("Текст: Привет.", "привет"), "Привет.")
-        self.assertEqual(g.repair('"Hello there."', "hello there"), "Hello there.")
-        self.assertEqual(g.repair("«Привет»", "привет"), "Привет")
-        self.assertEqual(g.repair("```\nls -la\n```", "эл эс минус эл эй"), "ls -la")
-        # quotes that are part of the text stay
-        self.assertEqual(g.repair('"A" and "B"', "a and b"), '"A" and "B"')
-        self.assertEqual(g.repair('"quoted"', '"quoted"'), '"quoted"')
-
-    def test_before_cursor_repeat(self):
+    def test_words_of_the_answer_are_never_touched(self):
+        # Labels, quotes, fences, a stray tag and a repeat of the field text are what the model wrote: kept as is.
+        for out in ["Output: Hello there.", "Текст: Привет.", '"Hello there."', "«Привет»", "```\nls -la\n```",
+                    '"A" and "B"', "</think>Привет."]:
+            self.assertEqual(g.repair(out, "привет"), out)
         c = ctx("email", field={"kind": "email_body", "before_cursor": "Hi Priya, thanks for the draft."})
         self.assertEqual(g.repair("Hi Priya, thanks for the draft. I will review it.", "i will review it", c),
-                         "I will review it.")
+                         "Hi Priya, thanks for the draft. I will review it.")
 
 
 class Rules(unittest.TestCase):
@@ -96,9 +84,9 @@ class Rules(unittest.TestCase):
         v1 = self.v("джипити пять шесть луна", "<think>\nreasoning\n</think>\n\nGPT-5.6 Luna")
         self.assertEqual((v1.text, v1.action, v1.reason), ("GPT-5.6 Luna", "accept", "repaired"))
         v2 = self.v("эл эс минус эл эй", "```\nls -la\n```")
-        self.assertEqual((v2.text, v2.action, v2.reason), ("ls -la", "accept", "repaired"))
+        self.assertEqual((v2.text, v2.action, v2.reason), ("```\nls -la\n```", "accept", "ok"))
         v3 = self.v("привет", "Текст: «Привет.»<|im_end|>")
-        self.assertEqual((v3.text, v3.action, v3.reason), ("Привет.", "accept", "repaired"))
+        self.assertEqual((v3.text, v3.action, v3.reason), ("Текст: «Привет.»", "accept", "repaired"))
 
     def test_r1_empty(self):
         v1 = self.v("привет как дела", "")
@@ -110,7 +98,9 @@ class Rules(unittest.TestCase):
 
     def test_empty_on_noise(self):
         self.assertEqual(self.v("э", "Э.").action, "empty")
-        self.assertEqual(self.v("Thanks for watching!", "Thanks for watching!").text, "")
+        self.assertEqual(self.v("", "Привет.").action, "empty")
+        v = self.v("Thanks for watching!", "Thanks for watching!")
+        self.assertEqual((v.text, v.action), ("Thanks for watching!", "accept"))
 
 
 class Fallback(unittest.TestCase):

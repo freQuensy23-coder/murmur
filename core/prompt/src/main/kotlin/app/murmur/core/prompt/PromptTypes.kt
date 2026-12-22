@@ -53,7 +53,7 @@ data class RenderedPrompt(val prefix: String, val suffix: String, val prefixKey:
     val full: String get() = prefix + suffix
 }
 
-/** Output guard verdict (prompts/guard.py). */
+/** What to insert after the LLM (prompts/guard.py): the model text, the transcript (empty answer), or nothing (silence). */
 enum class GuardAction { ACCEPT, FALLBACK, EMPTY }
 
 data class GuardVerdict(val text: String, val action: GuardAction, val reason: String)
