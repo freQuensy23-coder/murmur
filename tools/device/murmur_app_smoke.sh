@@ -134,11 +134,11 @@ for c in cases:
         check(c, "forced timeouts: no failed unit in unit health", None if mode == "skeleton" else not d.get("unitHealthFailed"),
               d.get("unitHealthFailed"))
         continue
-    # The pipeline check: the text was inserted and the cleanup model ran to a guard verdict. "accept" and "fallback:*"
-    # (the guard kept the raw text: a judgement of the model's output, recorded for the owner) both pass; "skipped:*"
-    # means cleanup never got to run (LLM not ready, died, failed, timed out) and fails.
+    # The pipeline check: the text was inserted and the cleanup model ran. "accept" and "fallback:*" (the model returned
+    # nothing or hit its token cap, so the raw text went in) both pass; "skipped:*" means cleanup never got to run (LLM
+    # not ready, died, failed, timed out) and fails.
     verdict = d.get("cleanupOutcome") or ""
-    check(c, "outcome Inserted, cleanup ran (guard verdict)", None if mode == "skeleton" else
+    check(c, "outcome Inserted, cleanup ran (accept or fallback)", None if mode == "skeleton" else
           (d.get("outcome") == "Inserted" and verdict.split(":")[0] in ("accept", "fallback")),
           {"outcome": d.get("outcome"), "cleanup": d.get("cleanupOutcome"), "skip": d.get("skipReason"), "error": d.get("error")})
     check(c, "ASR deviceName = qnn", (asr.get("deviceName") == "qnn") if npu else None, asr.get("deviceName"))
@@ -259,7 +259,7 @@ for lib in "${NPU_LIBS[@]}"; do grep -q " $lib\$" <<<"$listing" || missing+=("$l
 if [ "${#missing[@]}" -gt 0 ]; then
   if [ "$emulator" = 0 ]; then
     cat >&2 <<EOF
-This APK has no Qualcomm NPU libraries (${missing[*]}): DC8 needs the local, non-redistributed NPU build (ADR-048):
+This APK has no Qualcomm NPU libraries (${missing[*]}): DC8 needs a debug build with the NPU libraries (ADR-048):
   HEXAGON_SDK_DIR=.cache/spikes/llm-npu/work/hexagon-sdk tools/heavy native/llama/build_android.sh npu jnilibs
   tools/heavy native/sherpa/build-android.sh all .cache/native/jniLibs/sherpa
   tools/gw --max-workers=6 :app:assembleDebug :app:assembleDebugAndroidTest :testapps:target:assembleDebug \\

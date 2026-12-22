@@ -1,9 +1,16 @@
 # Prompt evaluation — stock models, default prompt, ctx v2, output guard
 
+> **Superseded (2026-12): the output guard measured here no longer exists.** Its judging rules (R2–R7) were removed
+> in `guard.v2.0` (PR #22) and the remaining precheck/repair heuristics in `guard.v3.0`: the app inserts the model text
+> as written, the raw transcript only when the model returns nothing or hits its token cap, and skips the LLM only on
+> silence or hesitation sounds. The "after the guard" numbers, guard statistics and decision 4 below are dated history
+> and are not re-run; current tooling (`prompts/eval/report.py`, `ml/eval`) scores the model output only, so the
+> comparable numbers are the "raw" columns (stock baselines: `ml/eval/baselines/stock.default.v1.json` `raw`).
+
 Owner: prompt engineer (ML post-processing). Date: 2026-11-19, review round updated 2026-11-20. Everything below was run on the build server
 (x86_64 CPU, llama.cpp b12503 `llama-server`, Q4_0 GGUFs, greedy, 6 threads, under `tools/heavy`). Nothing here ran
 on a phone. Run files: `.cache/ml/prompt/runs/<model>.<profile>[_tag].<set>.jsonl` (+ `.meta.json`, `.server.log`).
-Every table is reproducible with `python3 prompts/eval/report.py <runs…>` (current guard applied on re-score).
+Every raw-output number is reproducible with `python3 prompts/eval/report.py <runs…>`; the after-guard numbers were produced by the report.py of that date (guard.v1.1).
 **Numbers marked "pre-rebuild" were measured on v2 contexts from an older ml/ocr + ml/screens** (before producer
 `ee0a7097398c`, 2026-11-19 02:09) and were not re-run; all other v2 numbers use the current producer and `guard.v1.1`.
 
@@ -233,6 +240,8 @@ it needs a gain larger than the ~±2-point run-to-run noise).
 
 ## 5. Output guard (`prompts/guard.py`, port to Kotlin; contract = `prompts/tests/test_guard.py`)
 
+*History: describes guard.v1.1, whose rules were removed in guard.v2.0/v3.0 (see the note at the top).*
+
 Spec in the module docstring: `precheck` (empty, filler-only, Whisper silence hallucinations, trailing subtitle
 credits) before the LLM; after it `repair` (think tags, chat tokens, labels, wrapping quotes, repeated field text) then
 first-match rules R1 empty → R2 leaked prompt tags → R3 assistant preamble → R4 word-3-gram loop / char loop / length
@@ -284,13 +293,13 @@ Noise-only input is solved outside the model (precheck: `empty_noise` 1.00 after
 ## 7. Reproduce
 
 ```
-make -C prompts test                         # 54 unit tests: renderer v1/v2 goldens, templates, scorer, guard
+make -C prompts test                         # unit tests: renderer v1/v2 goldens, templates, scorer, guard.py
 make -C prompts sets goldens                 # v1 sets + v2 sets with real OCR (ml/screens/READY; .cache/ml/ocr/venv), goldens
 tools/heavy .cache/ml/ocr/venv/bin/python -m prompts.eval.cases.build_v2 --dense
 python3 prompts/eval/cases/fingerprint.py    # producer hash; run_eval.py refuses sets built with another one
 tools/heavy python3 prompts/eval/run_eval.py --np 6 --m q2b --profile default.v1 --set dev.v2
 tools/heavy python3 prompts/eval/run_eval.py --np 6 --m q2b --profile default.v1 --set dev.v2dense --ctx2 '{"budget":800}' --tag _b800
-python3 prompts/eval/report.py .cache/ml/prompt/runs/*.default.v1.dev.v2.jsonl --by-category --stage final --guard-detail
+python3 prompts/eval/report.py .cache/ml/prompt/runs/*.default.v1.dev.v2.jsonl --by-category   # model output only (since guard.v3.0)
 ```
 Queues actually run: `.cache/ml/prompt/queue_v{6,7,9}.sh` (pre-rebuild), `queue_review2.sh` (§R), `queue_fix5.sh` (§R2, §4.4/4.5
 re-checks); logs next to them. Pre-rebuild run files: `.cache/ml/prompt/runs/stale_ocr_v1/`.

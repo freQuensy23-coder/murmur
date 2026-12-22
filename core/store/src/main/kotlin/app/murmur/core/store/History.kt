@@ -136,7 +136,10 @@ data class CleanupUse(
     val model: ModelUse?,
     /** Prompt profile + "edited" flag, e.g. "default.v1" / "default.v1+edited" (README rule 1). */
     val promptVersion: String,
-    /** prompts/guard.py action/reason, or "skipped:<code>" (DESIGN "Inserted, no cleanup"). */
+    /**
+     * prompts/guard.py action/reason, or "skipped:<code>" (DESIGN "Inserted, no cleanup"). Rows of v0.2.4 and earlier may
+     * hold "fallback:<rule>" of output rules since removed (R2-R7) or "empty:asr_hallucination"; they load as stored.
+     */
     val outcome: String,
     val tone: String?,
 )

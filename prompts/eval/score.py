@@ -257,7 +257,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--set", required=True)
     ap.add_argument("--results", help="JSONL with id/out; omit with --raw to score the raw transcript (B0)")
-    ap.add_argument("--field", default="out", help="which result field to score (out | final)")
+    ap.add_argument("--field", default="out", help="which result field to score (out; runs made before guard.v3.0 may also hold final = after the old guard)")
     ap.add_argument("--raw", action="store_true", help="score the transcript itself (identity baseline)")
     ap.add_argument("--json")
     ap.add_argument("--fails", action="store_true", help="print failing cases")

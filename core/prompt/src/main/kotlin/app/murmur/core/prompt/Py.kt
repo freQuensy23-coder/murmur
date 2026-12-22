@@ -260,7 +260,7 @@ internal object Py {
     /**
      * The characters Python's re.I (str pattern) matches the literal letter [c] with: those whose simple lowercase is
      * c's or one of sre's extra equivalences of it, e.g. "sSſ", "iIİı", "kKK", "тТᲄᲅ". Supported: Latin a-z and
-     * Cyrillic а-я, ё in either case (every re.I pattern of guard.py and render.py; unicode.json `re_ignorecase`
+     * Cyrillic а-я, ё in either case (every re.I pattern of render.py; unicode.json `re_ignorecase`
      * holds CPython's answer for each of them).
      */
     fun ignoreCaseVariants(c: Char): String =

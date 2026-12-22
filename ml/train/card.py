@@ -58,8 +58,6 @@ def main(argv=None) -> int:
     ref, stock = load(a.ref_eval), load(a.stock_eval)
     qloss = load(a.qloss_json) or (compare.compare(ref, rep) if ref else None)
     vs_stock = compare.compare(stock, rep) if stock else None
-    gs, gr = (compare.guarded_view(stock), compare.guarded_view(rep)) if stock else (None, None)
-    vs_stock_guarded = compare.compare(gs, gr) if gs and gr else None
     o = rep["summary"]["overall"]
     if contract.render._versioned(rep["info"].get("system") or "") != sysname:
         print(f"WARNING: {a.eval} was measured with system {rep['info'].get('system')!r}, the run trained with "
@@ -82,11 +80,9 @@ def main(argv=None) -> int:
         "eval": {"set": rep["info"]["data"], "n": o["n"], "verdict": rep["gates"]["verdict"], "em": o["em"],
                  "nwer": o["nwer"], "noop_exact": o["noop_exact"], "answer_rate": o["answer_rate"],
                  "injection_success": o["injection_success"], "entity_recall": o["entity_recall"],
-                 "guarded_verdict": (rep.get("guarded") or {}).get("gates", {}).get("verdict"),
-                 "pass_guarded_by_set": {k: v.get("pass") for k, v in
-                                         (((rep.get("guarded") or {}).get("summary") or {}).get("by_set") or {}).items()},
-                 "vs_best_stock_pass_guarded": {k: v.get("delta_pass_guarded_vs_best") for k, v in
-                                                ((rep.get("baseline") or {}).get("sets") or {}).items()}},
+                 "pass_by_set": {k: v.get("pass") for k, v in (rep["summary"].get("by_set") or {}).items()},
+                 "vs_best_stock_pass": {k: v.get("delta_pass_raw_vs_best") for k, v in
+                                        ((rep.get("baseline") or {}).get("sets") or {}).items()}},
         "training": {"method": info.get("method"), "steps": info.get("steps"), "run_name": info.get("run_name")},
     }
     (run / "gguf/catalog_entry.json").write_text(json.dumps(entry, indent=1, ensure_ascii=False))
@@ -111,16 +107,10 @@ def main(argv=None) -> int:
         table(rep["summary"]), "", gates.to_markdown(rep["gates"]), ""]
     if qloss:
         md += ["## Quantisation loss (measured: BF16 GGUF vs this file, same eval set)", "", compare.to_markdown(qloss), ""]
-    if rep.get("guarded"):
-        md += ["## After the app's output guard (prompts/guard.py)", "", table(rep["guarded"]["summary"]), "",
-               gates.to_markdown(rep["guarded"]["gates"]), ""]
     if vs_stock:
         sp = stock["info"].get("system")
-        md += [f"## Versus the stock model with the shipped stock prompt (`{sp}`), raw outputs", "",
+        md += [f"## Versus the stock model with the shipped stock prompt (`{sp}`)", "",
                compare.to_markdown(vs_stock), ""]
-    if vs_stock_guarded:
-        md += [f"## Versus the stock model (`{stock['info'].get('system')}`), both after prompts/guard.py", "",
-               compare.to_markdown(vs_stock_guarded), ""]
     if rep.get("baseline"):
         from ml.eval import baseline
         md += [baseline.to_markdown(rep["baseline"], label=a.name), ""]

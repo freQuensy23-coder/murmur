@@ -21,14 +21,40 @@ sealed interface InstallState {
      * LLM prefix snapshot (ARCHITECTURE 8.5). DESIGN "Preparing for NPU".
      */
     data class Preparing(val progress: Float) : InstallState
-    data class Installed(val dir: String, val bytesOnDisk: Long) : InstallState
+    /**
+     * The files in [dir] are verified and usable. An outdated install (the catalog lists other weights) is still
+     * Installed: dictation keeps using it until an update has been downloaded and verified; [update] says so.
+     */
+    data class Installed(
+        val dir: String,
+        val bytesOnDisk: Long,
+        /** File name -> sha256 of the files really in [dir] (installed.json); a name is missing when not known. */
+        val sha256: Map<String, String> = emptyMap(),
+        /** installed.json timestamp: names the install when its hashes are not known (legacy markers). */
+        val installedAtMs: Long = 0,
+        /** Non-null: the catalog lists other weights for this artifact (DESIGN 6.4 "Update"). */
+        val update: ModelUpdate? = null,
+    ) : InstallState
     data class Failed(val error: MurmurError) : InstallState
 }
+
+/**
+ * New weights for an installed artifact. [progress] = the staged download (Queued, Downloading, Paused, Verifying,
+ * Extracting, Preparing or Failed); null = available, not started. The installed files stay in use meanwhile.
+ */
+data class ModelUpdate(val downloadBytes: Long, val progress: InstallState? = null)
 
 interface InstalledModelsRepository {
     val states: StateFlow<Map<ArtifactId, InstallState>>
     fun state(id: ArtifactId): Flow<InstallState>
     suspend fun download(id: ArtifactId, wifiOnly: Boolean)
+    /**
+     * Downloads the catalog's weights of an outdated installed artifact ([InstallState.Installed.update]) next to the
+     * installed ones and swaps them in once verified. A no-op when the artifact is up to date.
+     */
+    suspend fun update(id: ArtifactId, wifiOnly: Boolean) = download(id, wifiOnly)
+    /** Stops an update and deletes its staged files; the installed weights stay. */
+    suspend fun cancelUpdate(id: ArtifactId) {}
     suspend fun pause(id: ArtifactId)
     suspend fun delete(id: ArtifactId)
     suspend fun storage(): StorageInfo
@@ -55,13 +81,16 @@ data class BenchmarkRecord(
 
 /**
  * [valid] = the correctness gate of ARCHITECTURE 10 passed (ASR: WER <= 20 % and <= CPU WER + 5 pp when a CPU record
- * exists; LLM: guard ACCEPT, non-empty, expected script, stop reason EOG). Invalid records are stored and shown
+ * exists; LLM: non-empty output and stop reason EOG, facts only). Invalid records are stored and shown
  * ("Results look wrong on NPU") but never used for unit selection (BenchLookup returns null).
  */
 @Serializable
 sealed interface BenchmarkResultData {
     val valid: Boolean
-    /** Machine code when invalid ("wer_high", "empty", "early_stop", "guard_fallback", "wrong_script"). */
+    /**
+     * Machine code when invalid ("wer_high", "wer_above_cpu", "empty", "early_stop"). Records saved by v0.2.4 and
+     * earlier may also hold "guard_fallback" or "wrong_script" (output heuristics since removed); they load unchanged.
+     */
     val invalidReason: String?
 
     @Serializable @kotlinx.serialization.SerialName("asr")
@@ -87,8 +116,10 @@ sealed interface BenchmarkResultData {
         val peakMemMb: Long,
         val ranOn: String,
         val unitShare: Double?,
-        /** Fixed-case guard action ("accept"/"fallback") and LlmStats.stopReason, inputs of the validity gate. */
-        val guardAction: String = "accept",
+        /**
+         * LlmStats.stopReason of the fixed case, an input of the validity gate. (Records of v0.2.4 and earlier also
+         * hold a "guardAction" key; the row decoder ignores unknown keys, so they load unchanged.)
+         */
         val stopReason: Int = 0,
         override val valid: Boolean = true,
         override val invalidReason: String? = null,

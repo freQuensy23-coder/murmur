@@ -104,6 +104,13 @@ sealed interface RowState {
     data object Loading : RowState
 }
 
+/**
+ * New weights for an installed artifact of the model (the catalog lists other files than the installed ones): the
+ * installed files keep running until the update is downloaded, verified and swapped in. [state] = the update's
+ * progress (Queued, Downloading, Paused, Failed, Checking, Preparing); null = available, not started.
+ */
+data class UpdateView(val artifact: Artifact, val bytes: Long, val state: RowState?)
+
 /** Unit badge on a row: [chosen] = the unit the model runs on (filled); others are claimed and usable (outlined). */
 data class UnitBadge(val unit: ComputeUnit, val chosen: Boolean)
 
@@ -132,6 +139,8 @@ data class ModelRow(
     val custom: Boolean,
     /** Newest valid OCR / VAD figure for support rows: ms per screenshot (OCR), null otherwise. */
     val msPerScreenshot: Long?,
+    /** The model runs on outdated weights ("Update available", or the update's progress). */
+    val update: UpdateView? = null,
 )
 
 /** A fact-table row of the detail (DESIGN 6.4). */
@@ -216,6 +225,8 @@ data class ModelDetailView(
     val inUse: Boolean,
     val bench: BenchBlock,
     val sourceUrl: String?,
+    /** The "Update" block: the installed artifact the update replaces, and the update's progress. */
+    val update: UpdateView? = null,
 )
 
 /** Storage banner (`models-storage`): [model] could not be stored, [neededBytes] vs [freeBytes]. */
@@ -345,6 +356,23 @@ object HubLogic {
     private fun inFlight(s: InstallState) = s !is InstallState.NotInstalled && s !is InstallState.Installed
 
     /**
+     * The update the model offers: of the artifact that runs when it is outdated, else of any other installed, outdated
+     * artifact (one at a time). Nothing while the device profile is unknown.
+     */
+    fun update(entry: ModelEntry, input: HubInput, units: UnitView = units(entry, input)): UpdateView? {
+        if (input.device == null) return null
+        fun of(a: Artifact): UpdateView? {
+            val u = (input.state(a.id) as? InstallState.Installed)?.update ?: return null
+            return UpdateView(a, u.downloadBytes, u.progress?.let { progressState(a, it, units) })
+        }
+        units.chosen?.let { c -> of(c.artifact)?.let { return it } }
+        return entry.artifacts.firstNotNullOfOrNull { of(it) }
+    }
+
+    /** An update of [s] (Installed) is queued, downloading, paused or failed: what Pause / Resume act on. */
+    fun updateProgress(s: InstallState): InstallState? = (s as? InstallState.Installed)?.update?.progress
+
+    /**
      * The artifact whose download the row (and the detail's action bar) shows: the first one in flight while nothing
      * usable is installed. Once a model runs, the row shows that ("In use" / radio) and other artifacts in flight are
      * the detail's [ExtraDownload].
@@ -397,6 +425,7 @@ object HubLogic {
             selectable = selectableKind(entry) && units.chosen != null,
             custom = entry.origin == app.murmur.core.catalog.Origin.CUSTOM,
             msPerScreenshot = ocrMs,
+            update = if (state == RowState.Ready || state == RowState.InUse) update(entry, input, units) else null,
         )
     }
 
@@ -425,7 +454,7 @@ object HubLogic {
             }
             if (!onTab) continue
             for (a in m.artifacts) {
-                val s = input.state(a.id)
+                val s = input.state(a.id).let { updateProgress(it) ?: it }
                 if (s is InstallState.Paused && s.reason == MurmurError.LowStorage) {
                     return StorageProblem(m.displayName, m.kind, a.downloadBytes, input.storage?.freeBytes ?: 0)
                 }
@@ -516,6 +545,7 @@ object HubLogic {
             inUse = inUse,
             bench = BenchBlock(benchRecord, canRun = installedAny && benchCandidates(entry, input).any { it.usable || it.blocker == Blocker.UNIT_FAILED }),
             sourceUrl = src?.url,
+            update = row.update,
         )
     }
 

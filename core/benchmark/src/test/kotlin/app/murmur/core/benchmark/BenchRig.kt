@@ -19,7 +19,6 @@ import app.murmur.testing.FakeEngines
 import app.murmur.testing.FakePromptRenderer
 import app.murmur.testing.FakeUnitHealth
 import app.murmur.testing.InMemoryBenchmarkRepository
-import app.murmur.testing.PassThroughGuard
 import app.murmur.testing.VirtualClock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
@@ -57,7 +56,6 @@ internal class BenchRig(
         clock = clock,
         environment = environment,
         renderer = FakePromptRenderer(),
-        guard = PassThroughGuard(),
         assets = ClasspathPromptAssets(),
         inputs = { INPUTS },
         config = config,

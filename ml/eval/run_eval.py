@@ -13,14 +13,11 @@ report from existing predictions (and DIR/judge.jsonl if present) without loadin
 on the dev server after syncing pod results and running `ml.eval.judge`. Exit code 0 even when
 gates fail (the verdict is in report.json).
 
-Every report carries two measurements of the same predictions: `summary`/`gates` on the raw model
-output (what select.py ranks), and `guarded` = the same after prompts/guard.py (precheck skip ->
-empty, post-LLM repair/fallback), i.e. what the app inserts. The guard is deterministic, so it is
-recomputed on --rescore; scores_guarded.jsonl holds the per-example rows.
-Both carry `pass` (prompts/eval/score.py, the prompt-eval scorer) and a per-file breakdown
-(`by_set`: dev.v2, test.v2, the dataset's dev/test, ...); `baseline` compares the prompt eval sets
-with the stock models' numbers (ml/eval/baselines/, docs/ml/PROMPT_EVAL.md), raw vs raw and guarded
-vs guarded (ml/eval/scoring.py, ml/eval/baseline.py).
+`summary`/`gates` score the model output (what select.py ranks and what the app inserts; the app does not
+filter model output by heuristics). They carry `pass` (prompts/eval/score.py, the prompt-eval scorer) and a
+per-file breakdown (`by_set`: dev.v2, test.v2, the dataset's dev/test, ...); `baseline` compares the prompt eval
+sets with the stock models' raw numbers (ml/eval/baselines/, docs/ml/PROMPT_EVAL.md; ml/eval/scoring.py,
+ml/eval/baseline.py). Reports written before the guard removal also hold a `guarded` block; --rescore drops it.
 """
 from __future__ import annotations
 
@@ -165,11 +162,9 @@ def main(argv=None) -> int:
     judged = load_judged(out)
     if a.judge:
         judged = judge_all(data, done, out, JudgeConfig(a.judge_url))
-    rows, grows, reasons = scoring.score_all(data, done, a.system, scoring.set_map(a.data), judged)
+    rows = scoring.score_all(data, done, a.system, scoring.set_map(a.data), judged)
     contract.write_jsonl(out / "scores.jsonl", rows)
-    contract.write_jsonl(out / "scores_guarded.jsonl", grows)
     summ = metrics.summarize(rows)
-    gsumm = metrics.summarize(grows)
     preds = [done[ex["id"]] for ex in data]
     pref = [p["prefill_ms"] / p["prompt_tokens"] for p in preds if p.get("prefill_ms") and p.get("prompt_tokens")]
     dec = [p["completion_tokens"] / (p["decode_ms"] / 1000) for p in preds
@@ -192,19 +187,13 @@ def main(argv=None) -> int:
         info["rescored_on"] = platform.node()
     hard_sets = {scoring.set_name(d) for d in a.data if str(d).endswith("hard_test.jsonl") or "hard" in Path(str(d)).name}
     gen_rows = [r for r in rows if r.get("set") not in hard_sets] if hard_sets else rows
-    gen_grows = [r for r in grows if r.get("set") not in hard_sets] if hard_sets else grows
-    gen_summ = metrics.summarize(gen_rows) if hard_sets and gen_rows else summ
-    gen_gsumm = metrics.summarize(gen_grows) if hard_sets and gen_grows else gsumm
+    # a hard-only run has no general rows: its general gates are NO_DATA, never measured on the hard rows
+    gen_summ = (metrics.summarize(gen_rows) if gen_rows else {"overall": {}}) if hard_sets else summ
     g = gates.evaluate(gen_summ, backend=kind)
-    guarded = {"summary": gsumm, "gates": gates.evaluate(gen_gsumm, backend=kind),
-               "fired": sum(n for k, n in reasons.items() if k not in ("ok", "repaired")), "reasons": reasons,
-               "note": "judge scores are copied only where the guard left the raw output unchanged"}
-    report = {"info": info, "summary": summ, "gates": g, "guarded": guarded}
+    report = {"info": info, "summary": summ, "gates": g}
     if hard_sets:
         hard_rows = [r for r in rows if r.get("set") in hard_sets]
-        hard_grows = [r for r in grows if r.get("set") in hard_sets]
         report["hard_term_gates"] = gates.evaluate_hard_terms(metrics.summarize(hard_rows))
-        report["guarded"]["hard_term_gates"] = gates.evaluate_hard_terms(metrics.summarize(hard_grows))
     report["baseline"] = baseline.compare(report)
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     (out / "report.md").write_text(to_markdown(report), encoding="utf-8")
@@ -241,13 +230,6 @@ def to_markdown(rep: dict) -> str:
     body = head + "\n" + table(rep["summary"]) + "\n\n" + gates.to_markdown(rep["gates"]) + "\n"
     if rep.get("hard_term_gates"):
         body += "\n" + gates.hard_terms_to_markdown(rep["hard_term_gates"]) + "\n"
-    gd = rep.get("guarded")
-    if gd:
-        body += (f"\n## After prompts/guard.py (what the app inserts; guard fired {gd['fired']}x: "
-                 + ", ".join(f"{k} {v}" for k, v in sorted(gd["reasons"].items())) + ")\n\n"
-                 + table(gd["summary"]) + "\n\n" + gates.to_markdown(gd["gates"]) + "\n")
-        if gd.get("hard_term_gates"):
-            body += "\n" + gates.hard_terms_to_markdown(gd["hard_term_gates"]) + "\n"
     if rep.get("baseline"):
         body += "\n" + baseline.to_markdown(rep["baseline"]) + "\n"
     return body

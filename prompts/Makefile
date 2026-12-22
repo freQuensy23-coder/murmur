@@ -9,7 +9,7 @@ RUNS     := $(ROOT)/.cache/ml/prompt/runs
 
 .PHONY: test sets sets-fixture goldens eval sweep report raw
 
-test:            ## unit tests: renderer goldens + chat templates, scorer, guard contract
+test:            ## unit tests: renderer goldens + chat templates, scorer, pre/post-LLM steps (guard.py)
 	cd tests && $(PY) -m unittest discover -s . -p "test_*.py"
 
 OCRPY    ?= $(ROOT)/.cache/ml/ocr/venv/bin/python
@@ -32,7 +32,7 @@ sweep:           ## all MODELS x PROFILES on SET, sequentially
 	cd $(ROOT) && prompts/eval/sweep.sh "$(MODELS)" "$(PROFILES)" "$(SET)"
 
 report:          ## table of every stored run for SET
-	cd $(ROOT) && $(PY) prompts/eval/report.py $(RUNS)/*.$(SET).jsonl --by-category --guard-detail
+	cd $(ROOT) && $(PY) prompts/eval/report.py $(RUNS)/*.$(SET).jsonl --by-category
 
 raw:             ## identity baseline (raw transcript as output)
 	cd $(ROOT) && $(PY) prompts/eval/score.py --set prompts/eval/sets/$(if $(findstring .,$(SET)),$(SET),$(SET).v1).jsonl --raw

@@ -20,7 +20,7 @@ PY=.cache/ml/train/venv/bin/python
 export PYTHONPATH="$PWD" OMP_NUM_THREADS="${OMP_NUM_THREADS:-6}"
 LLAMA_BIN="${MURMUR_LLAMA_BIN:-.cache/ml/llm/bin/llama-b12503}"
 STEPS="${STEPS:-sync ship judge stock cards}"
-PROFILES="${PROFILES:-default.v1}"   # what the app ships for stock models (ADR-085); reports carry raw + guarded
+PROFILES="${PROFILES:-default.v1}"   # what the app ships for stock models (ADR-085)
 STOCK_P="${PROFILES%% *}"
 read -r -a TEST <<<"${EVAL_TEST:-$R/data/test.jsonl prompts/eval/sets/test.v2.jsonl}"
 # stock models: the dataset's own sets only (their dev.v2/test.v2 numbers are frozen in ml/eval/baselines/)

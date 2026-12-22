@@ -59,9 +59,9 @@ class DefaultModelResolverTest {
     private val lfm = ArtifactId("lfm3-1.7b@q4_0-qad")
     private val qwen = ArtifactId("qwen3.5-0.8b@q4_0")
 
-    /** Explicit install states: only [ids] are installed, under /data/models/<id>. */
+    /** Explicit install states: only [ids] are installed, under /data/models/<id>, with the catalog's files. */
     private class Installed(ids: List<ArtifactId>) : InstalledModelsRepository {
-        private val map = MutableStateFlow(ids.associateWith { InstallState.Installed("/data/models/${it.value}", 1) as InstallState })
+        private val map = MutableStateFlow(ids.associateWith { InstallState.Installed("/data/models/${it.value}", 1, sha256 = catalogSha(it)) as InstallState })
         override val states: StateFlow<Map<ArtifactId, InstallState>> = map
         override fun state(id: ArtifactId): Flow<InstallState> = flowOf(map.value[id] ?: InstallState.NotInstalled)
         override suspend fun download(id: ArtifactId, wifiOnly: Boolean) = Unit
@@ -286,6 +286,34 @@ class DefaultModelResolverTest {
         // Batch ASR without the VAD installed, or a candidate that is not installed: an error, never a throw.
         assertEquals(Outcome.Err(MurmurError.NoVadModel), resolver(Installed(listOf(pCpu))).benchSpecs.specs(entryOf(pCpu), cand(pCpu, CPU)))
         assertTrue(resolver(Installed(listOf(vad))).benchSpecs.specs(entryOf(pCpu), cand(pCpu, CPU)) is Outcome.Err)
+    }
+
+    /**
+     * An outdated install (the catalog changed the GGUF's sha256 under the same id and size) is still resolved, and
+     * reports the hash of the file really in use; its spec differs from the updated one so a warm engine reloads.
+     */
+    @Test
+    fun anOutdatedInstallIsStillUsedAndReportsItsOwnHash() = runBlocking {
+        val oldSha = "ab".repeat(32)
+        val gguf = catalog.catalog.value.artifact(lfm)!!.second.files.single()
+        val outdated = InstallState.Installed(
+            "/data/models/${lfm.value}", 1, sha256 = mapOf(gguf.name to oldSha),
+            update = app.murmur.core.store.ModelUpdate(gguf.bytes),
+        )
+        val repo = object : InstalledModelsRepository by Installed(everything) {
+            override fun state(id: ArtifactId): Flow<InstallState> =
+                if (id == lfm) flowOf(outdated) else Installed(everything).state(id)
+        }
+        val m = ok(resolver(repo).resolve(withLfm))
+        assertEquals(lfm, m.llm!!.spec.artifactId)
+        assertEquals(oldSha, m.llm!!.modelSha256)
+        val current = ok(resolver(Installed(everything)).resolve(withLfm))
+        assertEquals(gguf.sha256, current.llm!!.modelSha256)
+        assertTrue(m.llm!!.spec != current.llm!!.spec)
+        assertEquals(m.llm!!.spec.copy(contentId = null), current.llm!!.spec.copy(contentId = null))
+        val entry = catalog.catalog.value.models.first { e -> e.artifacts.any { it.id == lfm } }
+        val bench = (resolver(repo).benchSpecs.specs(entry, Candidate(entry.artifacts.first { it.id == lfm }, CPU, usable = true)) as Outcome.Ok).value
+        assertEquals(oldSha, bench.modelSha256)
     }
 
     @Test

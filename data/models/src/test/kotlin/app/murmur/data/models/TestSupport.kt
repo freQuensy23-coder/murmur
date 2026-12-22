@@ -142,3 +142,7 @@ class FakeScheduler : DownloadScheduler {
     override fun cancel(id: ArtifactId) { cancelled += id; scheduled -= id }
     override fun pending(): Map<ArtifactId, Boolean> = scheduled.toMap()
 }
+
+/** File name -> sha256 of a bundled catalog artifact: an install of exactly the catalog's files. */
+fun catalogSha(id: ArtifactId): Map<String, String> =
+    CatalogParser.bundled().artifact(id)?.second?.files?.associate { it.name to it.sha256 }.orEmpty()

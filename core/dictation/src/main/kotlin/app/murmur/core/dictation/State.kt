@@ -234,10 +234,10 @@ sealed interface DictationEvent {
     data class LlmLoadFailed(val session: SessionId, val error: MurmurError) : DictationEvent
     /** ctx v2 assembled (screen may be absent); the ctx itself stays in the executor's session memory (I4). */
     data class ContextReady(val session: SessionId, val hasScreen: Boolean, val contextWords: Int) : DictationEvent
-    /** [precheckSkip] = OutputGuard.precheck says noise/hallucination (no LLM, nothing inserted). */
+    /** [precheckSkip] = OutputGuard.precheck found no word or only hesitation sounds (no LLM, nothing inserted). */
     data class TranscriptReady(val session: SessionId, val transcript: Transcript, val precheckSkip: Boolean) : DictationEvent
     data class AsrFailed(val session: SessionId, val error: MurmurError) : DictationEvent
-    /** [outcome] = history cleanup_outcome: guard "accept", "fallback:<rule>", "fallback:truncated", "skipped:<code>". */
+    /** [outcome] = history cleanup_outcome: "accept", "fallback:R1_empty" (empty answer), "fallback:truncated", "empty:<reason>", "skipped:<code>". */
     data class CleanupDone(val session: SessionId, val text: String, val cleaned: Boolean, val outcome: String) : DictationEvent
     data class Delivered(val session: SessionId, val result: DeliveryResult) : DictationEvent
     data class TimerFired(val session: SessionId, val timer: Timer) : DictationEvent

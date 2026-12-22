@@ -33,14 +33,14 @@ class LostCases(unittest.TestCase):
         rows = [{"id": a["id"], "out": a["target"]}, {"id": b["id"], "out": "", "error": "TimeoutError: timed out"}]
         r = self._run(rows)
         self.assertEqual(r["n"], len(self.cases))  # the whole set, not the 2 rows that came back
-        self.assertEqual(r["guard"]["lost"], len(self.cases) - 1)
-        self.assertTrue(r["rows"]["final"][0]["ok"])
-        self.assertFalse(r["rows"]["final"][1]["ok"] if b["target"] else False)
+        self.assertEqual(r["lost"], len(self.cases) - 1)
+        self.assertTrue(r["rows"]["raw"][0]["ok"])
+        self.assertFalse(r["rows"]["raw"][1]["ok"] if b["target"] else False)
 
     def test_ids_subset_scores_only_what_was_asked(self):
         a = self.cases[0]
         r = self._run([{"id": a["id"], "out": a["target"]}], ids=a["id"])
-        self.assertEqual((r["n"], r["guard"]["lost"]), (1, 0))
+        self.assertEqual((r["n"], r["lost"]), (1, 0))
 
 
 if __name__ == "__main__":

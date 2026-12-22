@@ -90,7 +90,7 @@ def test_rescore_and_judge_cli_on_synced_dir(tmp_path):
 def test_report_has_pass_by_set_and_stock_comparison(tmp_path):
     """--rescore on two files (dev.v2 + a dataset-style dev file): `pass` (prompts/eval/score.py), a
     per-file `by_set` breakdown, and the comparison with the frozen stock baselines on dev.v2. An oracle
-    (output := target) passes every dev.v2 case, raw and guarded, and beats the best stock model."""
+    (output := target) passes every dev.v2 case and beats the best stock model."""
     from ml.eval import baseline
     v2 = contract.REPO / "prompts/eval/sets/dev.v2.jsonl"
     own = tmp_path / "data/dev.jsonl"
@@ -110,23 +110,27 @@ def test_report_has_pass_by_set_and_stock_comparison(tmp_path):
     rep = json.loads((ev / "report.json").read_text())
     by_set = rep["summary"]["by_set"]
     assert set(by_set) == {"dev.v2", "dev"} and by_set["dev.v2"]["n"] == 98 and by_set["dev"]["n"] == 5
-    assert by_set["dev.v2"]["pass"] == 1.0 and rep["guarded"]["summary"]["by_set"]["dev.v2"]["pass"] == 1.0
+    assert by_set["dev.v2"]["pass"] == 1.0 and "guarded" not in rep
+    assert not (ev / "scores_guarded.jsonl").exists()
     cmp = rep["baseline"]["sets"]["dev.v2"]
-    assert cmp["best_stock"] == "Qwen3.5-2B" and cmp["stock"]["Qwen3.5-2B"]["guarded"]["pass"] == 0.5714
-    assert cmp["delta_pass_guarded_vs_best"] == round(1.0 - 0.5714, 4)
+    assert cmp["best_stock"] == "Qwen3.5-2B" and cmp["stock"]["Qwen3.5-2B"] == {"raw": cmp["stock"]["Qwen3.5-2B"]["raw"]}
+    assert cmp["stock"]["Qwen3.5-2B"]["raw"]["pass"] == 0.4388
+    assert cmp["delta_pass_raw_vs_best"] == round(1.0 - 0.4388, 4)
     assert "Versus the stock models" in (ev / "report.md").read_text()
     md = baseline.table([str(tmp_path)])
     assert "### dev.v2" in md and "stock Qwen3.5-2B" in md and "| oracle |" in md
 
 
 def test_frozen_baselines_match_prompt_eval_doc():
-    """docs/ml/PROMPT_EVAL.md 0.1: pass after the guard, dev.v2 / test.v2 (cases out of 98 / 66)."""
+    """docs/ml/PROMPT_EVAL.md 0.1: pass of the raw model output, dev.v2 / test.v2 (cases out of 98 / 66). The frozen
+    file still holds the historical after-guard numbers; they are not compared."""
     from ml.eval import baseline
     b = baseline.load()
-    want = {"Qwen3.5-2B": (56, 33), "LFM3-1.7B": (36, 21), "Qwen3.5-0.8B": (33, 21)}
+    want = {"Qwen3.5-2B": (43, 27), "LFM3-1.7B": (21, 16), "Qwen3.5-0.8B": (23, 16)}
     for m, (d, t) in want.items():
-        assert b["models"][m]["dev.v2"]["pass_cases"]["guarded"] == d
-        assert b["models"][m]["test.v2"]["pass_cases"]["guarded"] == t
+        assert b["models"][m]["dev.v2"]["pass_cases"]["raw"] == d
+        assert b["models"][m]["test.v2"]["pass_cases"]["raw"] == t
+    assert "superseded_note" in b
 
 
 def test_hard_term_gates_scoped_to_hard_test_rows(tmp_path):
@@ -165,23 +169,19 @@ def test_hard_term_gates_scoped_to_hard_test_rows(tmp_path):
     rep_pass = run_case("hard_pass_gen_fail", gen_ok=False, hard_ok=True)
     assert rep_pass["summary"]["by_category"]["context_resolution"]["ctx_resolution_n"] == 40
     assert rep_pass["summary"]["by_category"]["context_resolution"]["ctx_resolution_rate"] == 0.5
-    for container in (rep_pass["hard_term_gates"], rep_pass["guarded"]["hard_term_gates"]):
-        g = {r["gate"]: r for r in container["gates"]}["Hard-term accuracy"]
-        assert g["n"] == 20 and g["value"] == 1.0 and g["status"] == "PASS"
-
-    for container in (rep_pass["gates"], rep_pass["guarded"]["gates"]):
-        g = {r["gate"]: r for r in container["scopes"]["overall"]}["Entity recall"]
-        assert g["n"] == 20 and g["value"] == 0.0 and g["status"] == "FAIL"
+    g = {r["gate"]: r for r in rep_pass["hard_term_gates"]["gates"]}["Hard-term accuracy"]
+    assert g["n"] == 20 and g["value"] == 1.0 and g["status"] == "PASS"
+    g = {r["gate"]: r for r in rep_pass["gates"]["scopes"]["overall"]}["Entity recall"]
+    assert g["n"] == 20 and g["value"] == 0.0 and g["status"] == "FAIL"
+    assert "guarded" not in rep_pass
     md_pass = (tmp_path / "hard_pass_gen_fail" / "report.md").read_text(encoding="utf-8")
-    assert md_pass.count("**Hard-term gates:") == 2
+    assert md_pass.count("**Hard-term gates:") == 1
     assert "| Hard-term accuracy | 1 | >= 0.85 | 20 | PASS |" in md_pass
 
     rep_fail = run_case("hard_fail_gen_pass", gen_ok=True, hard_ok=False)
-    for container in (rep_fail["hard_term_gates"], rep_fail["guarded"]["hard_term_gates"]):
-        g = {r["gate"]: r for r in container["gates"]}["Hard-term accuracy"]
-        assert g["n"] == 20 and g["value"] == 0.0 and g["status"] == "FAIL"
-    for container in (rep_fail["gates"], rep_fail["guarded"]["gates"]):
-        g = {r["gate"]: r for r in container["scopes"]["overall"]}["Entity recall"]
-        assert g["n"] == 20 and g["value"] == 1.0 and g["status"] == "PASS"
+    g = {r["gate"]: r for r in rep_fail["hard_term_gates"]["gates"]}["Hard-term accuracy"]
+    assert g["n"] == 20 and g["value"] == 0.0 and g["status"] == "FAIL"
+    g = {r["gate"]: r for r in rep_fail["gates"]["scopes"]["overall"]}["Entity recall"]
+    assert g["n"] == 20 and g["value"] == 1.0 and g["status"] == "PASS"
     md_fail = (tmp_path / "hard_fail_gen_pass" / "report.md").read_text(encoding="utf-8")
-    assert md_fail.count("**Hard-term gates: FAIL**") == 2
+    assert md_fail.count("**Hard-term gates: FAIL**") == 1

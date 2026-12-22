@@ -204,7 +204,7 @@
     <string name="prompt_try_off">Cleanup is set to None in Models</string>
     <string name="prompt_try_no_speech">Download a speech model first</string>
     <string name="prompt_try_memory">Not enough free memory to load the cleanup model right now</string>
-    <string name="prompt_try_rejected">The model\'s answer was rejected, so your words would be inserted as spoken</string>
+    <string name="prompt_try_rejected">The model returned no complete answer, so your words would be inserted as spoken</string>
     <string name="prompt_try_failed">Couldn\'t run the cleanup model. Try again.</string>
     <string name="prompt_try_invalid">Fix the prompt to test it</string>
     <string name="prompt_test">Test</string>

@@ -26,6 +26,7 @@ from ml.data.synth import asr_noise as AN
 from ml.data.synth import disfluency as D
 from ml.data.synth import screen as SCR
 from ml.data.synth import terms as TT
+from ml.data.synth import channel as CH
 from ml.data.synth.channel import Channel, _lang_runs, _term_garble_implausible
 from ml.data.synth.lexicon import KNOWN_TECH
 from ml.data.synth.teacher_prompts import GEN_VERSION
@@ -155,6 +156,9 @@ def rule_failure(sc: dict, ctx: dict, target: str) -> tuple[str, str | None] | N
         t = sc["spoken_terms"][0]["text"]
         if not shown(t):
             return "term_not_readable", t
+        for d in sc["distractors"]:  # the look-alike siblings of screen_must_show the target must not pick
+            if not shown(d):
+                return "distractor_not_readable", d
     elif cat == "context_names":
         for p in sc["people"]:
             if not shown(p):
@@ -438,6 +442,8 @@ def term_restore_ok(term: str, form: str) -> bool:
     if T.is_cyr(form):
         if not is_well_known(term):
             return False
+        if CH.is_ru_tech_form(term, form):
+            return True
         if re.fullmatch(r"[A-Z0-9/]{2,6}", term) and len(form.split()) >= len(re.sub(r"\W", "", term)) - 1:
             return True
         return T.phon_sim(term, form) >= 0.7
@@ -568,6 +574,8 @@ def unrecoverable(target: str, hyp: str, ctx_text: str, allow: set[str] = frozen
             continue
         if w in hs or w in cs or w in joined or w in allow:
             continue
+        if is_well_known(w) and any(f.lower() in hyp.lower() for f in CH.ru_tech_forms(w)):
+            continue
         # a hypothesis word that is itself an exact target word cannot vouch for another one
         # ('Saturday' must not make a garbled 'Sunday' look recoverable)
         # and a garbled word vouches only for the target word it is closest to ('Seturday' is Saturday's)
@@ -576,7 +584,9 @@ def unrecoverable(target: str, hyp: str, ctx_text: str, allow: set[str] = frozen
         bad.append(w)
     # every number in the target must be heard (digits or number words) or be on screen: 'в съем вечера' is no
     # evidence for '6 вечера'
-    missing = set(T.numbers_in(_LIST_MARK.sub("", target))) - hnums - set(T.numbers_in(ctx_text))
+    hyp_num_extra = {n for w in T.content_words(target) if is_well_known(w)
+                     and any(f.lower() in hyp.lower() for f in CH.ru_tech_forms(w)) for n in T.numbers_in(w)}
+    missing = set(T.numbers_in(_LIST_MARK.sub("", target))) - hnums - hyp_num_extra - set(T.numbers_in(ctx_text))
     bad += [str(n) for n in sorted(missing)]
     return bad
 
@@ -788,6 +798,16 @@ def build(sc: dict, ex: dict, channel: Channel, teacher: str, backend: SCR.Backe
         sev = sc["severity"] if k < attempts - 2 else min(sc["severity"], 0.5)
         sp, events, garble = spoken, [], None
         chan_terms = [t for t in sc["spoken_terms"] if _contains(spoken, t["text"])]  # exact Latin spelling only
+        skip_sec: list[str] = []
+        if cat == "near_miss" and term:
+            skip_sec.append(term["text"])
+        if cat == "context_resolution" and term:
+            skip_sec.append(term["text"])
+        if lang in ("ru", "mixed") and sc.get("mix") != "switch":
+            existing_low = {t["text"].lower() for t in chan_terms} | {s.lower() for s in skip_sec}
+            for st in CH.find_secondary_tech_terms(spoken, skip=tuple(existing_low)):
+                if is_well_known(st["text"]):
+                    chan_terms.append(st)
         if cat == "context_resolution":
             form, src = None, None
             # a term inside an English clause of code-switched speech is misheard the English way
@@ -822,7 +842,8 @@ def build(sc: dict, ex: dict, channel: Channel, teacher: str, backend: SCR.Backe
         caps = {w for t in sc["spoken_terms"] for w in T.words(t["text"])} | {w for p in sc["people"] for w in p.split()}
         sp2, dops = D.inject(sp, lang, sc["messiness"], rk, sounds_only=cat == "meaningful_filler", keep_caps=caps,
                              render=render)
-        hyp, events = channel.transcribe(sp2, target, lang, model, chan_terms, sc["noise_seed"] + k, sev)
+        hyp, events = channel.transcribe(sp2, target, lang, model, chan_terms, sc["noise_seed"] + k, sev,
+                                         skip_secondary=tuple(skip_sec))
         if artifact == "tail":
             tail = rk.choice(tails_for(lang, sc["split"]))
             hyp = (hyp.rstrip() + " " + tail).strip()

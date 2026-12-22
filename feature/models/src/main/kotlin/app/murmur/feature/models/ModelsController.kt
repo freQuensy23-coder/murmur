@@ -179,7 +179,10 @@ class ModelsController(private val deps: ModelsDeps, private val scope: Coroutin
     fun pause(id: ModelId) {
         val inp = input.value ?: return
         val e = inp.catalog.model(id) ?: return
-        val active = e.artifacts.filter { val s = inp.state(it.id); s is InstallState.Downloading || s is InstallState.Queued }
+        val active = e.artifacts.filter {
+            val s = inp.state(it.id).let { st -> HubLogic.updateProgress(st) ?: st }
+            s is InstallState.Downloading || s is InstallState.Queued
+        }
         scope.launch { for (a in active) deps.installed.pause(a.id) }
     }
 
@@ -188,7 +191,31 @@ class ModelsController(private val deps: ModelsDeps, private val scope: Coroutin
         val inp = input.value ?: return
         val e = inp.catalog.model(id) ?: return
         val stalled = e.artifacts.filter { val s = inp.state(it.id); s is InstallState.Paused || s is InstallState.Failed }
-        scope.launch { for (a in stalled) deps.installed.download(a.id, inp.settings.wifiOnlyDownloads) }
+        // A paused or failed update resumes as an update: the installed files stay in use meanwhile.
+        val updates = e.artifacts.filter { val s = HubLogic.updateProgress(inp.state(it.id)); s is InstallState.Paused || s is InstallState.Failed }
+        scope.launch {
+            for (a in stalled) deps.installed.download(a.id, inp.settings.wifiOnlyDownloads)
+            for (a in updates) deps.installed.update(a.id, inp.settings.wifiOnlyDownloads)
+        }
+    }
+
+    /**
+     * "Update": fetches the catalog's weights of the outdated artifact the model offers ([HubLogic.update]) under the
+     * same download rules as Download (Wi-Fi only setting, free space); the installed ones run until the swap.
+     */
+    fun update(id: ModelId) {
+        val inp = input.value ?: return
+        val e = inp.catalog.model(id) ?: return
+        val u = HubLogic.update(e, inp) ?: return
+        scope.launch { deps.installed.update(u.artifact.id, inp.settings.wifiOnlyDownloads) }
+    }
+
+    /** "Cancel update": stops every update of the model and deletes its staged files. */
+    fun cancelUpdate(id: ModelId) {
+        val inp = input.value ?: return
+        val e = inp.catalog.model(id) ?: return
+        val updating = e.artifacts.filter { HubLogic.updateProgress(inp.state(it.id)) != null }
+        scope.launch { for (a in updating) deps.installed.cancelUpdate(a.id) }
     }
 
     // ------------------------------------------------------------------ delete

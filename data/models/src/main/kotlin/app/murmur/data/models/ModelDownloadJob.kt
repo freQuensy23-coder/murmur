@@ -208,7 +208,8 @@ private class Notifications(private val context: Context, private val id: Artifa
             )
     }
 
-    fun build(s: InstallState, ongoing: Boolean = true): Notification {
+    fun build(state: InstallState, ongoing: Boolean = true): Notification {
+        val s = progressOf(state)
         val b = Notification.Builder(context, ModelDownloadJob.CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOnlyAlertOnce(true)
@@ -224,7 +225,8 @@ private class Notifications(private val context: Context, private val id: Artifa
         return b.build()
     }
 
-    fun update(s: InstallState) {
+    fun update(state: InstallState) {
+        val s = progressOf(state)
         val now = android.os.SystemClock.elapsedRealtime()
         if (s is InstallState.Downloading && now - lastUpdate < 1_000) return
         lastUpdate = now
@@ -232,7 +234,8 @@ private class Notifications(private val context: Context, private val id: Artifa
             nm.notify(notifId, build(s))
     }
 
-    fun finish(s: InstallState, willRetry: Boolean) {
+    fun finish(state: InstallState, willRetry: Boolean) {
+        val s = progressOf(state)
         val b = Notification.Builder(context, ModelDownloadJob.CHANNEL).setAutoCancel(true).setOngoing(false)
         when {
             s is InstallState.Installed -> b.setSmallIcon(android.R.drawable.stat_sys_download_done)
@@ -255,4 +258,7 @@ private class Notifications(private val context: Context, private val id: Artifa
     }
 
     private fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
+
+    /** An update in progress is shown like a download; the artifact stays Installed meanwhile. */
+    private fun progressOf(s: InstallState): InstallState = (s as? InstallState.Installed)?.update?.progress ?: s
 }

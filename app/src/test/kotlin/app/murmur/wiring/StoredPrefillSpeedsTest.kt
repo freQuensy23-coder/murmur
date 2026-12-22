@@ -34,7 +34,7 @@ class StoredPrefillSpeedsTest {
         artifact, unit, "0.1.0", "test", at,
         BenchmarkResultData.Llm(
             decodeTps = 10.0, prefillTps = prefill, ttftMs = 100.0, e2eMs = 1_000.0, loadMsCold = 1, peakMemMb = 1,
-            ranOn = unit.name, unitShare = null, valid = valid, invalidReason = if (valid) null else "guard",
+            ranOn = unit.name, unitShare = null, valid = valid, invalidReason = if (valid) null else "early_stop",
         ),
     )
 

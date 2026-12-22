@@ -104,27 +104,14 @@ object BenchValidity {
         else -> null
     }
 
-    /** Guard fallback reasons that indicate broken unit numerics/decoding rather than model prompt quality. */
-    private val HARD_GUARD_REASONS = setOf("R1_empty", "R2_leaked_tags", "R4_loop", "R4_length", "R5_script")
-
     /**
-     * [expectCyrillic] from the fixed case (a Russian transcript). stopReason per LlmStats.
-     *
-     * Soft prompt-quality fallbacks (e.g. R7_distractor when a model copies an OCR distractor identically on CPU and
-     * NPU) do not disqualify a unit unless CPU itself passed the guard ([cpuGuardAccepted] == true).
+     * null = valid, else the invalidReason code. Facts only: the fixed case produced no text ("empty") or did not end
+     * on end-of-generation ("early_stop": token cap, stop string or cancel; LlmStats.stopReason). The text itself is
+     * not judged (no script, length or guard rule).
      */
-    fun llm(
-        output: String,
-        guardAccepted: Boolean,
-        stopReason: Int,
-        expectCyrillic: Boolean,
-        guardReason: String? = null,
-        cpuGuardAccepted: Boolean? = null,
-    ): String? = when {
+    fun llm(output: String, stopReason: Int): String? = when {
         output.isBlank() -> "empty"
         stopReason != 0 -> "early_stop"
-        expectCyrillic && output.count { it in '\u0400'..'\u04FF' } < output.count { it.isLetter() } / 2 -> "wrong_script"
-        !guardAccepted && (guardReason == null || guardReason in HARD_GUARD_REASONS || cpuGuardAccepted == true) -> "guard_fallback"
         else -> null
     }
 }

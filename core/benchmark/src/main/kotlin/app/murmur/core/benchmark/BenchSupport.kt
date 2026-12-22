@@ -73,8 +73,6 @@ object BenchNotes {
     const val LLM_SYNTHETIC_MS = "llm.synthetic.ms"
     const val LLM_PP_TPS = "llm.pp512.tps"
     const val LLM_TG_TPS = "llm.tg128.tps"
-    /** guard.py rule of the fixed case ("ok" or the R-rule that fell back). */
-    const val LLM_GUARD_REASON = "llm.guard.reason"
     /** Followed by the page id: "ocr.ms.cover", "ocr.ms.inner". */
     const val OCR_MS_PREFIX = "ocr.ms."
 }

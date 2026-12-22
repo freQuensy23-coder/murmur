@@ -89,8 +89,8 @@ if [[ ! -f "$dir/eval/Q4_0-dev/report.json" ]]; then
     --out "$dir/eval/Q4_0-dev" --system "$FTSYS" --label "$run Q4_0 dev" --llama-bin "$MURMUR_LLAMA_BIN" --ngl "$MURMUR_LLAMA_NGL" \
     >>"$MURMUR_LOGS/eval-$run.log" 2>&1
 fi
-jq -c '{run: "'"$run"'", verdict: .gates.verdict, guarded: .guarded.gates.verdict, em: .summary.overall.em,
+jq -c '{run: "'"$run"'", verdict: .gates.verdict, em: .summary.overall.em,
         nwer: .summary.overall.nwer, noop: .summary.overall.noop_exact,
-        pass_guarded: (.guarded.summary.by_set // {} | map_values(.pass)),
-        vs_best_stock_dev_v2: .baseline.sets["dev.v2"].delta_pass_guarded_vs_best}' "$dir/eval/Q4_0-dev/report.json" \
+        pass: (.summary.by_set // {} | map_values(.pass)),
+        vs_best_stock_dev_v2: .baseline.sets["dev.v2"].delta_pass_raw_vs_best}' "$dir/eval/Q4_0-dev/report.json" \
   | tee -a "$MURMUR_LOGS/runs.jsonl"

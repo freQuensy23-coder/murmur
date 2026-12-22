@@ -138,12 +138,15 @@ class GuardGoldenTest {
             g.guard("джипити пять шесть луна", "GPT-5.6 Luna", null),
         )
         assertEquals(
-            GuardVerdict("GPT-5.6 Luna", GuardAction.ACCEPT, "repaired"),
+            // Only the think block goes; the fence is what the model wrote and stays.
+            GuardVerdict("```\nGPT-5.6 Luna\n```", GuardAction.ACCEPT, "repaired"),
             g.guard("джипити пять шесть луна", "<think>hmm</think>\n```\nGPT-5.6 Luna\n```", null),
         )
         assertEquals(
             GuardVerdict("Джипити пять шесть луна", GuardAction.FALLBACK, "R1_empty"),
             g.guard("джипити пять шесть луна", "<think>only thinking</think>", null),
         )
+        // A phrase that used to count as an ASR hallucination is passed on as spoken.
+        assertEquals(Precheck(false, "Продолжение следует...", "ok"), g.precheck("Продолжение следует..."))
     }
 }

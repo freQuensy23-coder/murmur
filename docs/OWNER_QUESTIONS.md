@@ -3,7 +3,8 @@
 Collected from the work-package reports at integration. Each item: the question in plain words, what the architect
 recommends, and whether it blocks anything. Answer in any order; "go with the recommendation" is a valid answer.
 
-Updated: integration pass 8 (2026-11-20; WP-21 merged: the NPU versions of screen reading and GigaAM, prepared and
+Updated 2026-12-22 (v0.2.4): questions 1, 17 and 18 are answered (below); question 16 is still open.
+Earlier: integration pass 8 (2026-11-20; WP-21 merged: the NPU versions of screen reading and GigaAM, prepared and
 switched off). Pass 8 added three open questions (17-19, under "NPU ports") and two architect decisions under
 "Pass 8". Before: integration pass 7 (2026-11-20; wave 3 of WP-20 merged: the app runs on the real engines end to end, the
 debug test modes and the insertion timing fix). Pass 7 added no open question from the packages; question 16 (ML data,
@@ -16,13 +17,12 @@ no open question: its two owner items were decided or done there.
 
 ## Models and ML
 
-1. **Where can the app download the fine-tuned cleanup models?** (WP-13) The three fine-tune entries
-   (`murmur-cleanup-lfm3-1.7b`, `-qwen3.5-0.8b`, `-qwen3.5-2b`) stay "in training" until their GGUF files are in a public
-   Hugging Face repo (the ML team's repos are private, and the app has no token).
-   *Recommendation:* one public HF repo owned by you (Hermes holds the token) with pinned revisions; the same repo can
-   mirror the two GitHub-only assets (sherpa NPU binaries, Silero VAD) so that downloads come from Hugging Face only, as
-   D9 says (ADR-016).
-   **Blocks:** WP-13 Deliver 8 (fine-tunes downloadable in the hub). Nothing else.
+1. **Where can the app download the fine-tuned cleanup models?** (WP-13) — **Answered in practice (v0.2.0, updated
+   in v0.2.4):** the catalog downloads the three fine-tunes (`murmur-cleanup-lfm3-1.7b`, `-qwen3.5-0.8b`, `-qwen3.5-2b`,
+   dataset v3.1, Q4_0) from the public Hugging Face repo `satoshiNakomoroReal/murmur-cleanup` at the pinned revision
+   `4dc1ff7212c709e52f24901e599538de9a3da7ad`, with sizes and sha256 in the catalog (`2026-12-14.1`). The two
+   GitHub-only assets (sherpa NPU binaries, Silero VAD) still come from GitHub. Whether these models may be public at
+   all is question 16, which is still open.
 2. **Do you want Whisper tiny/base on the NPU?** (WP-13) Sherpa has SM8750 binaries for them; the catalog lists
    Whisper small/medium (NPU) and large-v3-turbo (CPU) today.
    *Recommendation:* no. Their Russian accuracy is weak and the hub already covers the range.
@@ -39,41 +39,26 @@ no open question: its two owner items were decided or done there.
    it, the catalog gets an optional `dialects` count per model in the next schema version and WP-18's badge reads it.
    Blocks nothing (two strings in the hub).
 
-16. **May we publish models trained on the synthetic cleanup set?** (ML data, 2026-11-20) The synthetic training set
-   (about 3,600 records) was written by the teacher model behind the local proxy, and its terms for training models
-   that we then publish are not confirmed (`docs/ml/DATA_CARD.md` section 2a).
-   *Recommendation:* until you confirm, the dataset and the fine-tuned models stay private (nothing uploaded publicly;
-   a private HF repo at most). Training itself goes ahead.
-   **Blocks:** only publishing the dataset or the fine-tuned models (and with it question 1's public download source).
-   Nothing in the app or the training run.
+16. **May we publish models trained on the synthetic cleanup set?** (ML data, 2026-11-20; **still open**, 2026-12-22)
+   The synthetic training data (dataset v3.1 included) was written by the teacher model behind the local proxy, and its
+   terms for training models that we then publish are not confirmed (`docs/ml/DATA_CARD.md` section 2a). The owner has
+   not answered this. Meanwhile the fine-tuned models are already downloadable by anyone from the public repo of
+   question 1 (since v0.2.0), and the app's recommended pack uses one of them.
+   *Needed from you:* yes (the terms allow it; the public hosting stays) or no (the repo goes private, and the
+   fine-tunes need another download path: the app has no Hugging Face token). The dataset itself stays private.
+   **Blocks:** nothing technical; it decides whether the current public hosting may stay.
 
 ## NPU ports (WP-21)
 
 17. **Where should the compiled NPU files for screen reading and GigaAM be hosted?** (WP-21) — **Answered 2026-11-20:**
    published to `satoshiNakomoroReal/npu-contexts` at the tag `qairt-2.52.0-r1` (507 MB, five files, sha256 verified
-   against `native/qnn-contexts/manifest.json`), catalog regenerated with the network check, no `pending host` left.
-   Details below. Five files, about 530 MB
-   in total (screen-reading detector 10.7 MB and recogniser 52.5 MB, GigaAM 466.5 MB plus two small files), compiled
-   on this server for the Fold7's chip. The catalog lists them with their checksums, but at a placeholder address
-   (`owner-hosting-pending/npu-contexts`), so no normal build offers them (they need the NPU build of question 18).
-   That address is a public Hugging Face name that anyone could register; the checksums stop anyone else's files
-   from being installed, but no NPU build should download them from the app before this is answered (ADR-093).
-   *Recommendation:* upload them to the same Hugging Face repo you own for question 1 (Hermes holds the token), at a
-   fixed revision `qairt-2.52.0-r1`, from `.cache/spikes/wp-21/ctx` exactly as built (the compile is not bit-for-bit
-   repeatable, so keep that folder until then). Then one constant in `core/catalog/tools/build_catalog.py` changes and
-   the catalog is rebuilt; the rebuild checks every file's size and checksum. Compiling on the phone instead would add
-   about 90 MB to the app and is not built.
-   **Blocks:** downloading the NPU versions inside the app, which only matters if question 19 adopts one. The phone
-   check DC4 does not need hosting (its script pushes the files over USB).
-18. **Licence of Qualcomm's NPU libraries.** (WP-21, ADR-005/006/048) The ONNX Runtime QNN plugin
-   (`com.qualcomm.qti:onnxruntime-android-qnn` 2.7.0) says MIT in its package description, but it only works together
-   with Qualcomm's QNN runtime (`com.qualcomm.qti:qnn-runtime` 2.52.0), whose licence text (export clause) nobody has
-   read yet. This is the same open licence item as in "Still open from architecture v2" below, now covering one more
-   library.
-   *Recommendation:* read the QNN runtime terms (or have a lawyer read them) before any build with the NPU libraries
-   leaves your own phone; until then those builds (`-Pmurmur.qnn=true`) stay local, and the release build contains no
-   QNN library at all (checked by `tools/e2e/check_release_apk.sh --control` at every integration).
-   **Blocks:** shipping any NPU speech or screen-reading library to anyone else. Nothing on your own phone.
+   against `native/qnn-contexts/manifest.json`); the catalog points at them (PR #7). They stay off by default until
+   question 19 adopts one.
+18. **Licence of Qualcomm's NPU libraries.** (WP-21, ADR-005/006/048) — **Answered 2026-11-20:** the licences were
+   read (ADR-048: the QNN runtime's Qualcomm AI Hub Model License allows distribution in object code inside the app;
+   the ONNX Runtime QNN plugin is MIT; the Hexagon SDK contributes no binary). `THIRD_PARTY_NOTICES.md` lists them.
+   Since v0.2.3 the signed release APK ships the NPU libraries, and CI checks them (`tools/e2e/check_apk_engines.sh
+   --npu`).
 19. **Switch on NPU screen reading or NPU GigaAM after the phone check?** (WP-21, ADR-059) On the server's NPU
    simulator, screen reading on the NPU does not meet the accuracy bar: with only the detector on the NPU, 15 of 26 test
    pages are off (mostly text boxes shifted by 3-7 pixels; 3 pages merge or shift lines); with both stages on the NPU,
@@ -236,8 +221,7 @@ Pass 8 (WP-21, the NPU ports):
 
 ## Still open from architecture v2 (unchanged, listed for completeness)
 
-- **Licences** (blocks shipping any NPU library; DC8 APKs stay local until then): Hexagon SDK Community Edition
-  redistribution of `libggml-htp-v79.so`; the `qnn-runtime` licence (export clause), see question 18. See `docs/DEVICE_CHECKLIST.md`.
+- **Licences**: read 2026-11-20, see question 18 (ADR-048, `THIRD_PARTY_NOTICES.md`).
 - **"NPU for all models"** is not met in v1 (VAD and T-one stay CPU; OCR and GigaAM NPU after DC4): sign-off needed
   (ADR-059).
 - Metrics kept 90 days independent of history retention (ADR-035).

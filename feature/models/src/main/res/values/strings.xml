@@ -88,6 +88,11 @@
     <string name="detail_resume">Resume</string>
     <string name="detail_download_again">Download again</string>
     <string name="detail_not_available_yet">Not available yet</string>
+    <string name="models_update_available">Update available</string>
+    <string name="detail_update_title">Update · %1$s</string>
+    <string name="detail_update_body">A new version of this model is available. The current one keeps working until the new one is downloaded and checked.</string>
+    <string name="detail_update_action">Update (%1$s)</string>
+    <string name="detail_update_cancel">Cancel update</string>
 
     <string name="bench_title">Benchmark on this phone</string>
     <string name="bench_last_run">Last run %1$s</string>

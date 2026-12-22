@@ -160,7 +160,8 @@ internal class EngineKeeper(
     fun llmWarm(llm: ActiveLlm): Boolean {
         val pid = (engines.llmHost.state.value as? HostState.Up)?.pid ?: return false
         val w = warmLlm ?: return false
-        return w.pid == pid && w.spec.artifactId == llm.spec.artifactId && w.spec.unit == llm.spec.unit
+        return w.pid == pid && w.spec.artifactId == llm.spec.artifactId && w.spec.unit == llm.spec.unit &&
+            w.spec.contentId == llm.spec.contentId
     }
 
     private suspend fun loadAsrOn(spec: LoadSpec, vad: LoadSpec?): Outcome<LoadInfo> {
