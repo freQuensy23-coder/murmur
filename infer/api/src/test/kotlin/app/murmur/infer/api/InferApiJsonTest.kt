@@ -127,7 +127,7 @@ class InferApiJsonTest {
             // The error a service returns for a failed load, and the guard's verdict: both cross binder too.
             MurmurError.EngineLoadFailed(ModelKind.LLM, "qnn:1002"),
             MurmurError.EngineLoadFailed(ModelKind.ASR, null),
-            MurmurError.GuardRejected("length"),
+            MurmurError.GuardRejected("truncated"),
             MurmurError.EngineRuntimeMissing("qnn"),
             MurmurError.OutOfMemory(ModelKind.LLM),
             MurmurError.LlmContextOverflow(neededTokens = 5_000, nCtx = 4_096),

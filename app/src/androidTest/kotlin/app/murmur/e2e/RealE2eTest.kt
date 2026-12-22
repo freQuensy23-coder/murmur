@@ -23,11 +23,11 @@ import org.junit.runner.RunWith
  * tools/e2e/run_emulator_e2e.sh --suite real pushes the pinned models into noBackupFilesDir/models/<artifact>/ (with
  * installed.json), pushes the ru and en clips and their references, and boots the inner AVD with `-qemu -cpu host`.
  * Every number reported here is an emulator number.
- * The ru dictations assert what the brief lists (Cyrillic text, WER <= 20 %, guard verdict accept, audio, idle exit) plus
+ * The ru dictations assert what the brief lists (Cyrillic text, WER <= 20 %, cleanup outcome accept, audio, idle exit) plus
  * the screen context of D11 (a planned screenshot and OCR text in the cleanup context). The en dictation runs the same
  * pinned engines: GigaAM is trained on Russian only (catalog note), so its English WER is reported, not asserted; it
  * measures the latency of an English dictation through the whole pipeline and asserts the insertion and the recorded
- * guard verdict. Per dictation the stages after the stop are reported from the orchestrator's states
+ * cleanup outcome. Per dictation the stages after the stop are reported from the orchestrator's states
  * (stop -> Finishing -> Polishing -> Delivering -> Done(Inserted)) and from the history row's timings.
  */
 @RunWith(AndroidJUnit4::class)
@@ -110,11 +110,11 @@ class RealE2eTest : DictationTest() {
         E2e.report("$r.cleanup_outcome", outcome ?: "none")
         if (lang == "ru") {
             assertTrue("WER of the raw transcript ${"%.3f".format(wer)} <= 0.20", wer <= 0.20)
-            // The guard verdict is the cleanup outcome: accept = cleaned text inserted (not skipped, no fallback).
-            assertEquals("cleanup outcome (guard verdict)", "accept", outcome)
+            // accept = cleaned text inserted (not skipped, no fallback).
+            assertEquals("cleanup outcome", "accept", outcome)
         } else {
-            // The cleanup ran and the guard judged it (accept or a guard fallback), it was not skipped.
-            assertNotNull("guard verdict recorded", outcome)
+            // The cleanup ran (accept, or a fallback on an empty or truncated answer), it was not skipped.
+            assertNotNull("cleanup outcome recorded", outcome)
             assertTrue("cleanup ran, not skipped: $outcome", outcome == "accept" || outcome!!.startsWith("fallback:"))
         }
 

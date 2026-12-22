@@ -36,7 +36,7 @@ enum class TryFailure {
     NO_SPEECH_MODEL,
     /** The memory gate refused to load the model now (ADR-067). */
     LOW_MEMORY,
-    /** The output guard rejected the model's answer (the dictation would insert the transcript as spoken). */
+    /** The model returned nothing or was cut off (the dictation would insert the transcript as spoken), or no speech. */
     REJECTED,
     /** Anything else (load error, timeout, process death). */
     FAILED,

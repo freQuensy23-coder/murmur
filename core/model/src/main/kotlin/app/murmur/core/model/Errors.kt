@@ -47,6 +47,11 @@ sealed class MurmurError {
      * the raw transcript is inserted ("skipped:too_long"). Numbers are token counts, never text.
      */
     @Serializable data class LlmContextOverflow(val neededTokens: Int, val nCtx: Int) : MurmurError() { override val code = "llm.too_long"; override val retryable = false; override val detail get() = "$neededTokens>$nCtx" }
+    /**
+     * The cleanup answer could not be used, for a factual reason only: the model returned nothing ("R1_empty") or hit
+     * its token cap ("truncated"); the transcript is inserted instead. The name and the "llm.guard." code prefix are
+     * kept for history rows and IPC records written by earlier versions (whose reasons may name removed rules).
+     */
     @Serializable data class GuardRejected(val reason: String) : MurmurError() { override val code = "llm.guard.$reason"; override val retryable = false }
     @Serializable data class OcrFailed(override val detail: String?) : MurmurError() { override val code = "ocr.failed"; override val retryable = true }
 

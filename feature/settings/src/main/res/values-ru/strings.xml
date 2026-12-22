@@ -195,7 +195,7 @@
     <string name="prompt_try_off">Правка выключена в разделе «Модели»</string>
     <string name="prompt_try_no_speech">Сначала скачайте модель речи</string>
     <string name="prompt_try_memory">Сейчас не хватает памяти, чтобы загрузить модель правки</string>
-    <string name="prompt_try_rejected">Ответ модели отклонён, поэтому текст вставился бы как сказан</string>
+    <string name="prompt_try_rejected">Модель не вернула полный ответ, поэтому текст вставился бы как сказан</string>
     <string name="prompt_try_failed">Не удалось запустить модель правки. Попробуйте ещё раз.</string>
     <string name="prompt_try_invalid">Исправьте инструкции, чтобы проверить их</string>
     <string name="prompt_test">Проверить</string>
