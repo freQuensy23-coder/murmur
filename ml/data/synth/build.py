@@ -156,6 +156,9 @@ def rule_failure(sc: dict, ctx: dict, target: str) -> tuple[str, str | None] | N
         t = sc["spoken_terms"][0]["text"]
         if not shown(t):
             return "term_not_readable", t
+        for d in sc["distractors"]:  # the look-alike siblings of screen_must_show the target must not pick
+            if not shown(d):
+                return "distractor_not_readable", d
     elif cat == "context_names":
         for p in sc["people"]:
             if not shown(p):
