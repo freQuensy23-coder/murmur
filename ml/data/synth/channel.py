@@ -256,7 +256,7 @@ class Channel:
         else:
             self.source = "builtin"
         self.mined_dir = Path(mined_dir) if self.nm is not None else None
-        self._habits = _term_habits(str(self.mined_dir / "term_manglings.jsonl")) if self.nm is not None else {}
+        self._habits = _term_habits(str(self.mined_dir)) if self.nm is not None else {}
         self._render = _render_table()
         self._style = _json_table(str(STYLE_FILE)).get("models", {})
         if self.nm is not None:
@@ -337,7 +337,9 @@ class Channel:
             u = r.random()
             for hint, share in GIGAAM_SHARE:
                 hit = [m for m in ms if hint in m]
-                if hit and u < share:
+                if not hit:  # an absent model's share goes to the uniform pick, not to the next GigaAM
+                    continue
+                if u < share:
                     return hit[0]
                 u -= share
         return r.choice(ms)
@@ -654,13 +656,13 @@ def _lowercase_text(s: str) -> bool:
 
 
 @lru_cache(maxsize=4)
-def _term_habits(path: str) -> dict:
-    """(model, speech group) -> Latin-term error habits from the mined term_manglings.jsonl."""
+def _term_habits(mined_dir: str) -> dict:
+    """(model, speech group) -> Latin-term error habits from the mined term_manglings*.jsonl (the same files
+    NoiseModel.load reads)."""
     out: dict = {}
-    p = Path(path)
-    if not p.exists():
-        return out
-    for line in p.read_text(encoding="utf-8").splitlines():
+    lines = [ln for p in sorted(Path(mined_dir).glob("term_manglings*.jsonl"))
+             for ln in p.read_text(encoding="utf-8").splitlines()]
+    for line in lines:
         if not line.strip():
             continue
         d = json.loads(line)
