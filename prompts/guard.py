@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
-"""Deterministic output guard for Murmur post-processing — executable reference (v2).
+"""Deterministic pre/post steps around the Murmur cleanup LLM — executable reference (v3).
 
 The Android (Kotlin) implementation is a port of this file and must pass prompts/tests/test_guard.py
 (the cases there are the contract). No third-party dependencies.
 
 Frozen as GUARD_VERSION (below). Any behaviour change bumps GUARD_VERSION (run metadata records it).
 
-Two entry points:
+Nothing here judges or rejects what the model wrote: there are no length, loop, script, preamble, distractor or
+leaked-text rules (removed in guard.v2.0 and guard.v3.0). What is left only handles facts:
 
   precheck(transcript) -> Pre(skip: bool, transcript: str, reason: str)
-      Runs BEFORE the LLM. skip=True: insert nothing and do not call the LLM (silence/filler-only input or a
-      known ASR hallucination). Otherwise returns the transcript with known hallucination tails removed.
+      Runs BEFORE the LLM. skip=True: insert nothing and do not call the LLM, because the transcript has no word
+      at all (silence) or only hesitation sounds (FILLERS: "э", "мм", "um", ...). Otherwise returns the
+      transcript as recognised (NFC, outer whitespace trimmed).
 
   guard(transcript, output, ctx) -> Verdict(text, action, reason)
-      Runs AFTER the LLM. action is "accept" (model text, possibly repaired), "fallback" (insert the
-      transcript, see fallback_text) or "empty" (insert nothing). `reason` is a short machine code for counters.
+      Runs AFTER the LLM. action is "accept" (the model text), "fallback" (insert the transcript, see
+      fallback_text) or "empty" (precheck skip: insert nothing). `reason` is a short machine code for counters.
 
-Order of the post-LLM rules:
-  repair  strip <think>…</think>, chat tokens, a leading label ("Output:", "Текст:" …), wrapping quotes/backticks
-          that the transcript did not have, and a repeated copy of the field text before the cursor
-  R1 empty  output empty after repair while the transcript has a non-filler word               -> fallback
+  repair  strip chat-template control strings (<|im_end|> ...), a complete <think>...</think> block (thinking is
+          off in every template) and surrounding whitespace; never touches the words of the answer
+  R1_empty  output empty after repair (the model returned nothing)                                 -> fallback
 """
 from __future__ import annotations
 
@@ -30,28 +31,11 @@ from dataclasses import dataclass
 FILLERS = frozenset("""э ээ эээ э-э э-э-э м мм ммм м-м хм гм а-а ну эм ам
 um uh uhm uh-huh erm er hmm hm mm mmm ah eh""".split())
 
-# Whole-transcript ASR hallucinations on silence (Whisper family) and markers. Matched case-insensitively
-# against the transcript with punctuation stripped at the ends.
-_HALLU_FULL = re.compile(
-    r"^(?:\[?\s*(?:blank_audio|silence|music|музыка|тишина|аплодисменты|смех)\s*\]?|"
-    r"\(?\s*(?:music|музыка)\s*\)?|"
-    r"thanks? (?:you )?for watching!?|thank you for watching!?|please subscribe.*|"
-    r"продолжение следует\.*|спасибо за просмотр!?|подписывайтесь на канал.*|"
-    r"субтитры (?:сделал|делал|создавал|подготовил)\w*\s.*|редактор субтитров\s.*|"
-    r"корректор\s+\S+\.\s*\S+|dimatorzok)$", re.I)
-# The same phrases when they trail real speech ("Буду через 10 минут. Субтитры сделал DimaTorzok").
-_HALLU_TAIL = re.compile(
-    r"(?:(?<=[.!?…])\s*|\s+)(?:продолжение следует\.*|субтитры (?:сделал|делал|создавал|подготовил)\w*\s.*|"
-    r"редактор субтитров\s.*|thanks? for watching!?|thank you for watching!?|\[blank_audio\])\s*$", re.I)
-
-_THINK = re.compile(r"<think>.*?</think>\s*|^.*?</think>\s*", re.S)
+_THINK = re.compile(r"<think>.*?</think>\s*", re.S)
 _CHAT_TOKENS = re.compile(r"<\|[a-z_]+\|>|<\|im_end\|>|<\|endoftext\|>")
-_LABEL = re.compile(r"^\s*(?:output|edited text|edited|result|corrected text|text|вывод|результат|текст|"
-                    r"исправленный текст|отредактированный текст)\s*:\s*", re.I)
 _WORD = re.compile(r"[\w]+(?:[-'’][\w]+)*")
-_QUOTE_PAIRS = {'"': '"', "«": "»", "“": "”", "'": "'", "`": "`"}
 
-GUARD_VERSION = "guard.v2.0"
+GUARD_VERSION = "guard.v3.0"
 
 
 @dataclass(frozen=True)
@@ -83,11 +67,6 @@ def precheck(transcript: str) -> Pre:
     bare = t.strip(" .,!?…-—\"'«»()[]")
     if not _content(_words(bare)):
         return Pre(True, "", "filler_only" if bare else "empty")
-    if _HALLU_FULL.match(bare):
-        return Pre(True, "", "asr_hallucination")
-    cut = _HALLU_TAIL.sub("", t).rstrip()
-    if cut != t and cut:
-        return Pre(False, cut, "tail_removed")
     return Pre(False, t, "ok")
 
 
@@ -105,20 +84,10 @@ def fallback_text(transcript: str, ctx: dict | None = None) -> str:
     return t
 
 
-def repair(output: str, transcript: str, ctx: dict | None = None) -> str:
+def repair(output: str, transcript: str = "", ctx: dict | None = None) -> str:
+    """Model-protocol cleanup only; transcript and ctx are unused (kept for the call signature)."""
     o = _THINK.sub("", output or "")
-    o = _CHAT_TOKENS.sub("", o).strip()
-    o = _LABEL.sub("", o, count=1).strip()
-    t = (transcript or "").strip()
-    if o.startswith("```") and o.endswith("```") and len(o) > 6 and not t.startswith("```"):
-        o = re.sub(r"^```\w*\n?|\n?```$", "", o).strip()
-    while len(o) >= 2 and o[0] in _QUOTE_PAIRS and o.endswith(_QUOTE_PAIRS[o[0]]) and not t.startswith(o[0]) \
-            and o.count(o[0]) == (2 if o[0] == _QUOTE_PAIRS[o[0]] else 1):
-        o = o[1:-1].strip()
-    before = (((ctx or {}).get("field") or {}).get("before_cursor") or "").strip()
-    if len(before) >= 15 and o.startswith(before):
-        o = o[len(before):].lstrip()
-    return o
+    return _CHAT_TOKENS.sub("", o).strip()
 
 
 def guard(transcript: str, output: str, ctx: dict | None = None) -> Verdict:

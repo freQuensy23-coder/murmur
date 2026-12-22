@@ -4,8 +4,7 @@
 #   1. stock baselines (B2), only with STOCK_ON_POD=1 (default: they run free on the dev server CPU in
 #      ml/pod/after_pod.sh, the vendor GGUFs are already there): vendor Q4_0 GGUFs with the
 #      prompt profile the app ships for stock models (default.v1, ADR-085) and the short fine-tune
-#      prompt; every report also holds the after-guard (prompts/guard.py) measurement, which is what
-#      the app inserts for a stock model; STOCK_OURS=1 adds the stock weights
+#      prompt; STOCK_OURS=1 adds the stock weights
 #      through OUR conversion (plain Q4_0: isolates the fine-tuning effect from vendor imatrix/QAD)
 #   2. finalists = best run per base model on the dev Q4_0 eval (ml.train.select):
 #      BF16 GGUF on dev (-> measured quantisation loss), Q4_0 on the test sets, Q4_0 with the stock
@@ -13,7 +12,7 @@
 #   3. LEGACY=1 only: finalists' Q4_0 on the v1-context sets (dev.v1 + test.v1), labelled "legacy", in a
 #      separate leaderboard table; never used by select.py, the gates or the cards
 #   4. leaderboard over everything + vs_stock.md (ml.eval.baseline table): every report per eval set
-#      (dev.v2, test.v2, the dataset's dev/test) next to the frozen stock numbers (pass raw / guarded)
+#      (dev.v2, test.v2, the dataset's dev/test) next to the frozen stock numbers (pass)
 # Budget: every eval is checked against MAX_GPU_HOURS before it starts (ml/pod/env.sh budget_check).
 # The judge (teacher, dev server) and the CPU ship-gate eval run on the dev server afterwards:
 # ml/pod/after_pod.sh. Env: EVAL_DEV, EVAL_TEST, PROFILES (stock-model profiles, default

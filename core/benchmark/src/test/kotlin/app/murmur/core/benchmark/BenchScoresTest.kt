@@ -27,7 +27,7 @@ class BenchScoresTest {
     private fun llm(unit: ComputeUnit, at: Long, e2e: Double, prefill: Double, decode: Double, valid: Boolean = true) = BenchmarkRecord(
         qwen, unit, "1.0", "fp", at,
         BenchmarkResultData.Llm(decode, prefill, 300.0, e2e, 2_000, 1_100, unit.name, null, valid = valid,
-            invalidReason = if (valid) null else "wrong_script"),
+            invalidReason = if (valid) null else "early_stop"),
     )
 
     @Test

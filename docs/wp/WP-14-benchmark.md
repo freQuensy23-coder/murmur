@@ -1,5 +1,8 @@
 # WP-14 Benchmark runner (`:core:benchmark`)
 
+> *Superseded in part (ADR-095): the LLM validity gate no longer uses the guard, `guardAction` or the Cyrillic share;
+> `BenchValidity.llm(output, stopReason)` checks only non-empty output and an EOG stop.*
+
 Wave 1 (against fakes; real numbers on the emulator once WP-06/07/10 land). Read first: `docs/wp/README.md`;
 ARCHITECTURE.md §10, §8.2; DESIGN.md §6.4 "Benchmark flow" and frames `bench-run`, `bench-result`,
 `bench-result-llm`; `docs/research/npu-runtime.md` §8 (metric definitions); `docs/research/llm-models.md` §10;

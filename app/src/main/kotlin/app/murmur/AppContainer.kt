@@ -170,7 +170,7 @@ class AppContainer(private val context: Context) {
     val benchmarkRunner: BenchmarkRunner by lazy {
         fake?.benchmarkRunner ?: DefaultBenchmarkRunner(
             engines = engines, specs = resolver.benchSpecs, records = benchmarks, health = unitHealth, clock = clock,
-            environment = AndroidBenchEnvironment(context), renderer = renderer, guard = guard, assets = prompts,
+            environment = AndroidBenchEnvironment(context), renderer = renderer, assets = prompts,
             exits = exits,
         )
     }

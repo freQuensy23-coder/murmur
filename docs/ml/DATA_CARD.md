@@ -79,6 +79,10 @@ mixed = Russian with English terms (60 %) or true clause-level code-switching (4
 | asr_artifact | 45 | 4 | 4 | Whisper-family hallucinated tail (train and held-out strings disjoint) or a Nemotron stutter loop removed (ru 60 / en 40) | 25 % | 8 % |
 | **total** | **3000** | **300** | **300** | | | |
 
+Since guard.v3.0 (2026-12, ADR-095) the app no longer drops subtitle-hallucination phrases or hesitation-only
+transcripts by phrase list before the LLM, except that a transcript of hesitation sounds only (no word) still skips it:
+for `noise_only` subtitle strings and `asr_artifact` tails, what the model learned here is what gets inserted.
+
 Apps: `app.category` comes only from the shared `prompts/tones/app_categories.v1.json` (unknown package ->
 `default`, as on the phone); the screen template follows the app (`synth/screen.py: template_for`: Telegram ->
 chat, Slack/Teams/Mattermost -> work chat, browsers -> page/search, calendars and AI apps for `default`); address

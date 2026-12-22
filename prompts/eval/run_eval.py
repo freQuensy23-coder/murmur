@@ -9,8 +9,8 @@ own user message, which is also what the phone does.
   tools/heavy python3 prompts/eval/run_eval.py --model .cache/ml/llm/Qwen3.5-2B-Q4_0.gguf \
       --template qwen3.5 --profile default --set dev --out .cache/ml/prompt/runs/q2b.default.dev.jsonl
 
-Writes OUT (one JSON per case: out = raw model text, final = after prompts/guard.py) and OUT.meta.json
-(timings, token counts, scores). Must run under tools/heavy (the model is ~0.3-1.5 GB RSS).
+Writes OUT (one JSON per case: out = the model text, stripped) and OUT.meta.json (timings, token counts,
+scores of the model text). Must run under tools/heavy (the model is ~0.3-1.5 GB RSS).
 """
 from __future__ import annotations
 
@@ -30,7 +30,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
-import guard  # noqa: E402
 import render  # noqa: E402
 import score  # noqa: E402
 from cases.fingerprint import stale  # noqa: E402
@@ -146,16 +145,13 @@ def run(a) -> dict:
                         err = f"{type(e).__name__}: {e}"
                 if res is None:  # kept as an explicit failure (empty output), never silently dropped
                     print(f"ERROR {c['id']}: {err}", file=sys.stderr, flush=True)
-                    results[c["id"]] = {"id": c["id"], "out": "", "final": "", "guard": "error", "guard_reason": err,
-                                        "prompt_n": None, "user_tokens": len(full_ids) - prefix_tokens, "gen_n": None,
+                    results[c["id"]] = {"id": c["id"], "out": "", "prompt_n": None, "user_tokens": len(full_ids) - prefix_tokens, "gen_n": None,
                                         "prompt_ms": 0, "gen_ms": 0, "truncated": False,
                                         "wall_s": round(time.time() - ts, 2), "error": err}
                     continue
                 text = res["content"]
-                v = guard.guard(c["transcript"], text, c["ctx"])
                 tm = res.get("timings", {})
-                results[c["id"]] = {"id": c["id"], "out": text.strip(), "final": v.text, "guard": v.action,
-                                    "guard_reason": v.reason, "prompt_n": tm.get("prompt_n"),
+                results[c["id"]] = {"id": c["id"], "out": text.strip(), "prompt_n": tm.get("prompt_n"),
                                     "user_tokens": len(full_ids) - prefix_tokens, "gen_n": tm.get("predicted_n"),
                                     "prompt_ms": round(tm.get("prompt_ms", 0)), "gen_ms": round(tm.get("predicted_ms", 0)),
                                     "truncated": res.get("stop_type") == "limit", "wall_s": round(time.time() - ts, 2)}
@@ -177,17 +173,15 @@ def run(a) -> dict:
     rows = [results[c["id"]] for c in cases if c["id"] in results]
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     _, s_raw = score.score_run(cases, {r["id"]: r["out"] for r in rows}, prof.get("ctx2"))
-    _, s_fin = score.score_run(cases, {r["id"]: r["final"] for r in rows}, prof.get("ctx2"))
     n = max(1, len(rows))
     meta = {"model": Path(a.model).name, "template": a.template, "profile": prof.get("name"), "set": set_path.name,
             "n": len(rows), "np": a.np, "threads": a.threads, "prefix_tokens": prefix_tokens,
             "prefix_prefill_ms": round(prefix_ms), "mean_user_tokens": round(sum(r["user_tokens"] for r in rows) / n, 1),
             "mean_gen_tokens": round(sum(r["gen_n"] or 0 for r in rows) / n, 1),
             "truncated": sum(r["truncated"] for r in rows),
-            "guard_fired": sum(r["guard"] not in ("accept", "error") for r in rows), "wall_s": round(wall, 1),
+            "wall_s": round(wall, 1),
             "errors": sum("error" in r for r in rows), "ids": a.ids or None,
-            "ctx2": prof.get("ctx2"), "producer": producer, "guard_version": guard.GUARD_VERSION,
-            "score_raw": s_raw, "score_guarded": s_fin}
+            "ctx2": prof.get("ctx2"), "producer": producer, "score_raw": s_raw}
     out.with_suffix(".meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     return meta
 
@@ -219,9 +213,8 @@ def main(argv=None) -> int:
     a.out = a.out or str(ROOT / ".cache/ml/prompt/runs" / f"{a.m or Path(a.model).stem}.{a.profile}{a.tag}.{Path(a.set).stem if a.set.endswith('.jsonl') else a.set}.jsonl")
     m = run(a)
     print(f"# {m['model']} {m['profile']} {m['set']}: prefix {m['prefix_tokens']} tok, user {m['mean_user_tokens']} tok, "
-          f"gen {m['mean_gen_tokens']} tok, wall {m['wall_s']} s, guard fired {m['guard_fired']}")
-    print(score.fmt_table(m["score_raw"], "raw model output"))
-    print(score.fmt_table(m["score_guarded"], "after guard"))
+          f"gen {m['mean_gen_tokens']} tok, wall {m['wall_s']} s")
+    print(score.fmt_table(m["score_raw"], "model output"))
     return 0
 
 

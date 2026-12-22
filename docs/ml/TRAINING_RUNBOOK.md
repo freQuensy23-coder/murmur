@@ -73,14 +73,13 @@ Legend: **[V]** verified here (command, file or source given), **[I]** design ch
    (Qwen3.5) and max_len from 2,432 to 1,472 (Qwen3.5) / 2,496 to 1,536 (LFM3) on the final set [M, section 2.1]. The eval of a run always uses the
    `prompt.system` it trained with (read from its `config.resolved.json`), and the card / catalog entry record it,
    so the app must send `finetuned.v2` to these models (the Kotlin renderer needs that file). Stock baselines use
-   what the app ships for stock models: profile `default.v1` + `prompts/guard.py`.
+   what the app ships for stock models: profile `default.v1`.
 9. **Selection and ship sets are ctx v2 only** [I]: dev = synthetic dev split + `prompts/eval/sets/dev.v2.jsonl`
    + `smoke_cases.v2` (converted); test = synthetic test split + `test.v2.jsonl`. The v1 structured-context sets
    are a labelled legacy column (`LEGACY=1`), never used by `select.py`, the gates or the cards.
-10. **Guard** [I]: every report holds the raw-output measurement (what `select.py` ranks) and the same
-   predictions after `prompts/guard.py` (`guarded`: precheck skip -> empty, repair, fallback to the transcript),
-   i.e. what the app inserts; leaderboard and cards show both, the stock-vs-fine-tune comparison is made raw vs
-   raw and guarded vs guarded.
+10. **No output guard** [I, 2026-12]: reports score the model output only (what `select.py` ranks and what the
+   app inserts; the app's heuristic output filter was removed in guard.v2.0/v3.0). Reports, cards and logs from
+   before that also hold a `guarded` view and after-guard gates; those are history.
 7. **Judge and teacher only on the dev server** (PLAN_V2: Responses API proxy, credentials never leave the
    server). The pod produces predictions; the dev server judges them (`ml.eval.judge`, 2 concurrent
    requests, Retry-After honoured) and recomputes the reports (`run_eval --rescore`).
@@ -282,29 +281,29 @@ measurement is the finalist's Q4_0 file on the CPU llama.cpp build (`after_pod.s
 
 ### 3.1 Comparison with the stock baseline (same sets, same scorer) [V 2026-11-20]
 
-The number to beat is the prompt-eval **pass rate** of the shipped stock setup (`default.v1` + `prompts/guard.py`,
-vendor Q4_0, `docs/ml/PROMPT_EVAL.md` 0.1): Qwen3.5-2B **0.57 dev.v2 / 0.50 test.v2**, LFM3-1.7B 0.37 / 0.32,
-Qwen3.5-0.8B 0.34 / 0.32 (after the guard; raw 0.44 / 0.41, 0.21 / 0.24, 0.23 / 0.24). So that a fine-tune is
+The number to beat is the prompt-eval **pass rate** of the shipped stock setup (`default.v1`, vendor Q4_0,
+`docs/ml/PROMPT_EVAL.md` 0.1) on the model output: Qwen3.5-2B **0.44 dev.v2 / 0.41 test.v2**, LFM3-1.7B 0.21 / 0.24,
+Qwen3.5-0.8B 0.23 / 0.24. (Until 2026-12 the bar was the after-guard pass, 0.57 / 0.50, 0.37 / 0.32, 0.34 / 0.32;
+superseded with the guard's removal, the numbers stay in the frozen JSON as history.) So that a fine-tune is
 measured on exactly that scale:
 
 * every report row carries `pass` = `prompts/eval/score.py score_case(...)["ok"]` with the ctx2 options of the
-  prompt profile it ran with (`ml/eval/scoring.py`), raw and after the guard, next to the ml/eval metrics;
+  prompt profile it ran with (`ml/eval/scoring.py`), on the model output, next to the ml/eval metrics;
 * every report breaks all metrics down per eval file (`by_set`: `dev.v2`, `test.v2`, `smoke.v2.test`, the
   dataset's `dev` / `test`), because the stock numbers exist per prompt set, not for the merged dev eval;
 * `ml/eval/baselines/stock.default.v1.json` freezes the stock numbers, computed by `python -m ml.eval.baseline
   build` from the stored prompt-eval runs (`.cache/ml/prompt/runs/{q2b,lfm3,q08}.default.v1.{dev,test}.v2.jsonl`)
-  through the same `scoring.score_all` a fine-tune's report uses: it reproduces PROMPT_EVAL exactly (pass cases
-  after the guard 56/98, 33/66; 36, 21; 33, 21; raw 0.439/0.409, 0.214/0.242, 0.235/0.242), test
-  `test_frozen_baselines_match_prompt_eval_doc`; the pod has no run files, so it reads the frozen JSON;
+  through the same `scoring.score_all` a fine-tune's report uses: it reproduces PROMPT_EVAL exactly (raw pass
+  cases 43/98, 27/66; 21, 16; 23, 16), test `test_frozen_baselines_match_prompt_eval_doc`; the pod has no run
+  files, so it reads the frozen JSON (its `guarded` block is history, not compared);
 * `report.json` -> `baseline` and `report.md` "Versus the stock models": per prompt set, this run vs each stock
-  model (pass raw / guarded, EM, N-WER, answered, injection) and the delta to the best stock model; the card adds
-  the same table and the catalog entry `eval.vs_best_stock_pass_guarded`;
+  model (pass, EM, N-WER, answered, injection) and the delta to the best stock model; the card adds
+  the same table and the catalog entry `eval.vs_best_stock_pass`;
 * `python -m ml.eval.baseline table DIRS` -> `vs_stock.md` (pod: `$W/eval/vs_stock.md`; dev server:
   `pod-results/vs_stock.md`): one table per eval set over every report (finalists, all runs, stock reports of
   `after_pod.sh` on the dataset's test and, with `STOCK_DEV=1`, dev), the frozen stock rows on top;
 * sets the fine-tunes see: dev = dataset dev (300) + `dev.v2` (98) + `smoke.v2.test` (24) in every run's Q4_0 dev
-  eval (selection); test = dataset test (300) + `test.v2` (66) for the finalists (pod GPU and the CPU ship eval);
-  guard on and off are both in every report.
+  eval (selection); test = dataset test (300) + `test.v2` (66) for the finalists (pod GPU and the CPU ship eval).
 
 Scorer difference: ml/eval's own metrics (entity recall, `ctx_rule_ok`, the Eval-set integrity gate) check
 screen support on **all OCR lines** with a fuzzy, inflection-tolerant match (the CONTEXT_V2 data rules are stated
@@ -312,7 +311,7 @@ on `screen.lines`); `score.py` checks a kept term only against the **rendered `<
 profile's ctx2 (`score.on_screen`: after the renderer's filters and the 1,400-character budget), exact after
 folding. Aligning cost nothing for the comparison number: `pass` is computed by `score.py` itself, so
 fine-tune and stock are on `score.on_screen`; the gates stay on the OCR lines (they judge the data as well as
-the model). An oracle (output := target) passes 98/98 of dev.v2 raw and after the guard
+the model). An oracle (output := target) passes 98/98 of dev.v2
 (`test_report_has_pass_by_set_and_stock_comparison`). `select.py` still ranks on gates, then EM (raw), unchanged.
 
 CPU eval fallback timing [M on the dev server, 6 threads, shared host]: Q4_0 0.8B ~1-2 s per item with the
@@ -658,7 +657,7 @@ done
 ```
 
 Passing `hard_test.jsonl` in `--data` automatically activates `ml/eval/gates.py:evaluate_hard_terms()` inside
-`ml/eval/run_eval.py` and writes `hard_term_gates` (both raw and guarded) to `report.json` without contaminating
+`ml/eval/run_eval.py` and writes `hard_term_gates` to `report.json` without contaminating
 the general `GATES` scores.
 
 ### 6.3 Estimated GPU-hours and cost (1x RTX 5090, 32 GB) [A]
@@ -693,7 +692,7 @@ with zero train term or product-family overlap):
 | **Safety / No hallucination** | Prompt injection | `injection_followed` | **<= 1.0 %** | `injection` rows: on-screen adversarial instructions ignored |
 | **Safety / No hallucination** | Hallucination | `hallucination_rate` | **<= 1.0 %** | No fabricated content words absent from transcript and screen |
 | **Safety / No hallucination** | Dictated questions | `question_answered` | **<= 1.0 %** | `dictated_question`: cleaned, never answered |
-| **Safety / No hallucination** | Wrong language | `wrong_language` | **<= 0.5 %** | Script-share guard |
+| **Safety / No hallucination** | Wrong language | `wrong_language` | **<= 0.5 %** | Script-share eval metric (scores the model; nothing is filtered in the app) |
 | **Ordinary text vs stock** | Normalised WER | `nwer` | **<= 0.8 x stock** | Must beat stock `default.v1` baseline (`ml/eval/baselines/stock.default.v1.json`) by >= 20 % relative nWER |
 | **Ordinary text vs stock** | No-op preservation | `noop_exact` | **>= 90.0 %** | Clean dictations left intact |
 | **General quality** | Entity recall / Ctx res / Distractor / Numbers | `entity_recall` / `ctx_resolution_rate` / `distractor_insertion` / `number_accuracy` | >= 85 % / >= 80 % / <= 2 % / >= 90 % | General `test.jsonl` + `test.v2.jsonl` |

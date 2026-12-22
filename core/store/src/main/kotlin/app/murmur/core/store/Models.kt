@@ -81,13 +81,16 @@ data class BenchmarkRecord(
 
 /**
  * [valid] = the correctness gate of ARCHITECTURE 10 passed (ASR: WER <= 20 % and <= CPU WER + 5 pp when a CPU record
- * exists; LLM: guard ACCEPT, non-empty, expected script, stop reason EOG). Invalid records are stored and shown
+ * exists; LLM: non-empty output and stop reason EOG, facts only). Invalid records are stored and shown
  * ("Results look wrong on NPU") but never used for unit selection (BenchLookup returns null).
  */
 @Serializable
 sealed interface BenchmarkResultData {
     val valid: Boolean
-    /** Machine code when invalid ("wer_high", "empty", "early_stop", "guard_fallback", "wrong_script"). */
+    /**
+     * Machine code when invalid ("wer_high", "wer_above_cpu", "empty", "early_stop"). Records saved by v0.2.4 and
+     * earlier may also hold "guard_fallback" or "wrong_script" (output heuristics since removed); they load unchanged.
+     */
     val invalidReason: String?
 
     @Serializable @kotlinx.serialization.SerialName("asr")
@@ -113,8 +116,10 @@ sealed interface BenchmarkResultData {
         val peakMemMb: Long,
         val ranOn: String,
         val unitShare: Double?,
-        /** Fixed-case guard action ("accept"/"fallback") and LlmStats.stopReason, inputs of the validity gate. */
-        val guardAction: String = "accept",
+        /**
+         * LlmStats.stopReason of the fixed case, an input of the validity gate. (Records of v0.2.4 and earlier also
+         * hold a "guardAction" key; the row decoder ignores unknown keys, so they load unchanged.)
+         */
         val stopReason: Int = 0,
         override val valid: Boolean = true,
         override val invalidReason: String? = null,

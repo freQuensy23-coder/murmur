@@ -26,14 +26,10 @@ class WerTest {
         assertNull(BenchValidity.asr(0.074, cpuWer = 0.076))
         assertEquals("wer_high", BenchValidity.asr(0.9, cpuWer = null))
         assertEquals("wer_above_cpu", BenchValidity.asr(0.15, cpuWer = 0.07))
-        assertNull(BenchValidity.llm("Привет, как дела?", guardAccepted = true, stopReason = 0, expectCyrillic = true))
-        assertEquals("empty", BenchValidity.llm(" ", true, 0, true))
-        assertEquals("early_stop", BenchValidity.llm("Привет", true, 1, true))
-        assertEquals("wrong_script", BenchValidity.llm("Hello, how are you?", true, 0, true))
-        // Soft prompt fallback (e.g. R7_distractor on both CPU and NPU) does not disqualify a unit unless CPU passed.
-        assertNull(BenchValidity.llm("Привет, как дела?", false, 0, true, guardReason = "R7_distractor", cpuGuardAccepted = false))
-        assertEquals("guard_fallback", BenchValidity.llm("Привет, как дела?", false, 0, true, guardReason = "R7_distractor", cpuGuardAccepted = true))
-        // Hard numeric/corruption guard failures always disqualify the unit.
-        assertEquals("guard_fallback", BenchValidity.llm("Привет, как дела?", false, 0, true, guardReason = "R4_loop", cpuGuardAccepted = false))
+        assertNull(BenchValidity.llm("Привет, как дела?", stopReason = 0))
+        assertEquals("empty", BenchValidity.llm(" ", 0))
+        assertEquals("early_stop", BenchValidity.llm("Привет", 1))
+        // The text itself is not judged: another script than the case's language is still a valid run.
+        assertNull(BenchValidity.llm("Hello, how are you?", 0))
     }
 }

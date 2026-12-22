@@ -218,7 +218,7 @@ class PromptEditorTest {
         assertEquals(TryFailure.CLEANUP_OFF, TryFailure.of(MurmurError.LlmFailed("none")))
         assertEquals(TryFailure.NO_SPEECH_MODEL, TryFailure.of(MurmurError.NoAsrModel))
         assertEquals(TryFailure.LOW_MEMORY, TryFailure.of(MurmurError.OutOfMemory(ModelKind.LLM)))
-        assertEquals(TryFailure.REJECTED, TryFailure.of(MurmurError.GuardRejected("R3_preamble")))
+        assertEquals(TryFailure.REJECTED, TryFailure.of(MurmurError.GuardRejected("R1_empty")))
         assertEquals(TryFailure.REJECTED, TryFailure.of(MurmurError.NoSpeech))
         assertEquals(TryFailure.FAILED, TryFailure.of(MurmurError.LlmFailed(null)))
         assertEquals(TryFailure.FAILED, TryFailure.of(MurmurError.Timeout(app.murmur.core.model.Stage.LLM)))

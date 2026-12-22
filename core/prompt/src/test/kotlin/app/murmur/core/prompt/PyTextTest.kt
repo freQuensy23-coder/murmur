@@ -94,7 +94,7 @@ class PyTextTest {
     }
 
     /**
-     * re.I: for every letter of the re.I patterns of guard.py and render.py, and every Latin and Cyrillic letter,
+     * re.I: for every letter of the re.I patterns of render.py, and every Latin and Cyrillic letter,
      * [Py.ignoreCaseVariants] is exactly the set of characters sre matches it with (unicode.json `re_ignorecase`), and
      * the rewritten pattern matches them on this platform's regex engine without the engine's own case folding.
      */

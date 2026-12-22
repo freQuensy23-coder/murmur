@@ -28,8 +28,6 @@ import app.murmur.core.model.MurmurError
 import app.murmur.core.model.Outcome
 import app.murmur.core.model.Stage
 import app.murmur.core.ocr.ScreenText
-import app.murmur.core.prompt.GuardAction
-import app.murmur.core.prompt.OutputGuard
 import app.murmur.core.prompt.PromptAssets
 import app.murmur.core.prompt.PromptRenderer
 import app.murmur.core.prompt.RenderInput
@@ -74,7 +72,6 @@ class DefaultBenchmarkRunner(
     private val clock: MurmurClock,
     private val environment: BenchEnvironment,
     private val renderer: PromptRenderer,
-    private val guard: OutputGuard,
     private val assets: PromptAssets,
     private val inputs: () -> BenchInputs = BenchInputs::bundled,
     private val config: BenchConfig = BenchConfig(),
@@ -353,10 +350,8 @@ class DefaultBenchmarkRunner(
         val unit = candidate.unit
         val traits = entry.llm ?: throw UnitFailure(MurmurError.Internal("bench.llm_traits"))
         val modelSha = spec.modelSha256 ?: throw UnitFailure(MurmurError.Internal("bench.model_sha"))
-        val pre = guarded { guard.precheck(case.transcript) }
-        if (pre.skip) throw UnitFailure(MurmurError.Internal("bench.case_precheck:${pre.reason}"))
         val rendered = guarded {
-            renderer.render(RenderInput(assets.profile(traits.promptProfile), traits.template, case.context, pre.transcript))
+            renderer.render(RenderInput(assets.profile(traits.promptProfile), traits.template, case.context, case.transcript))
         }
         lateinit var cold: ColdLoad
         step(unit, BenchStep.LOAD) {
@@ -372,7 +367,7 @@ class DefaultBenchmarkRunner(
             notes[BenchNotes.LLM_PREFIX_MS] = prefix.prefillMs.toString()
             notes[BenchNotes.LLM_PREFIX_RESTORED] = prefix.restoredFromDisk.toString()
         }
-        val chars = pre.transcript.length
+        val chars = case.transcript.length
         val request = LlmRequest(
             suffix = rendered.suffix,
             // CleanupBudget (ADR-045): output cap 1.5 x and floor 1.1 x the transcript's estimated tokens.
@@ -396,22 +391,13 @@ class DefaultBenchmarkRunner(
         }
         val memory = unloadAndMeasure(unit, host, cold.baseline) { llm.unload() }
         val stats = done.stats
-        val verdict = guarded { guard.guard(pre.transcript, done.text, case.context) }
-        val invalid = BenchValidity.llm(
-            output = done.text,
-            guardAccepted = verdict.action == GuardAction.ACCEPT,
-            stopReason = stats.stopReason,
-            expectCyrillic = true,
-            guardReason = verdict.reason,
-            cpuGuardAccepted = if (unit == ComputeUnit.CPU) null else cpuGuardAccepted(entry),
-        )
+        val invalid = BenchValidity.llm(output = done.text, stopReason = stats.stopReason)
         notes.putAll(memory.notes)
         notes[BenchNotes.LOAD_ENGINE_MS] = cold.info.loadMs.toString()
         notes[BenchNotes.LLM_PROMPT_TOKENS] = stats.promptTokens.toString()
         notes[BenchNotes.LLM_GENERATED_TOKENS] = stats.generatedTokens.toString()
         notes[BenchNotes.LLM_PP_TPS] = "%.1f".format(java.util.Locale.ROOT, synthetic.ppTps)
         notes[BenchNotes.LLM_TG_TPS] = "%.1f".format(java.util.Locale.ROOT, synthetic.tgTps)
-        notes[BenchNotes.LLM_GUARD_REASON] = verdict.reason
         return BenchmarkResultData.Llm(
             // LlmStats.decodeMs runs from the first token to the last (murmur_llm.h): n - 1 decode steps.
             decodeTps = perSecond(stats.generatedTokens - 1, stats.decodeMs),
@@ -422,7 +408,6 @@ class DefaultBenchmarkRunner(
             peakMemMb = memory.peakMb,
             ranOn = cold.info.deviceName,
             unitShare = cold.info.unitShare,
-            guardAction = verdict.action.name.lowercase(),
             stopReason = stats.stopReason,
             valid = invalid == null,
             invalidReason = invalid,
@@ -447,13 +432,6 @@ class DefaultBenchmarkRunner(
         }
         return done ?: throw UnitFailure(MurmurError.LlmFailed("no_done"))
     }
-
-    /** Whether the latest CPU LLM record of the same model passed the guard (accelerators must not regress it). */
-    private suspend fun cpuGuardAccepted(entry: ModelEntry): Boolean? =
-        entry.artifacts.flatMap { guarded { records.latest(it.id).first() } }
-            .filter { it.unit == ComputeUnit.CPU && it.result is BenchmarkResultData.Llm }
-            .maxByOrNull { it.atEpochMs }
-            ?.let { (it.result as BenchmarkResultData.Llm).guardAction == "accept" }
 
     private fun perSecond(count: Int, ms: Double): Double = if (ms > 0 && count > 0) count * 1000.0 / ms else 0.0
 

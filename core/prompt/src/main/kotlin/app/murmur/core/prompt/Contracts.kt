@@ -20,7 +20,11 @@ interface PromptRenderer {
     fun toneText(tone: String): String? = null
 }
 
-/** Kotlin port of prompts/guard.py; the cases in prompts/tests/test_guard.py are the contract. */
+/**
+ * Kotlin port of prompts/guard.py; the cases in prompts/tests/test_guard.py are the contract. Despite the historical
+ * name it judges nothing: [precheck] skips the LLM on silence or hesitation sounds only, and [guard] strips
+ * chat-template control strings and falls back to the transcript when the model returned nothing.
+ */
 interface OutputGuard {
     fun precheck(transcript: String): Precheck
     fun guard(transcript: String, output: String, ctx: CtxV2?): GuardVerdict

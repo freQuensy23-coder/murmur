@@ -134,11 +134,11 @@ for c in cases:
         check(c, "forced timeouts: no failed unit in unit health", None if mode == "skeleton" else not d.get("unitHealthFailed"),
               d.get("unitHealthFailed"))
         continue
-    # The pipeline check: the text was inserted and the cleanup model ran to a guard verdict. "accept" and "fallback:*"
-    # (the guard kept the raw text: a judgement of the model's output, recorded for the owner) both pass; "skipped:*"
-    # means cleanup never got to run (LLM not ready, died, failed, timed out) and fails.
+    # The pipeline check: the text was inserted and the cleanup model ran. "accept" and "fallback:*" (the model returned
+    # nothing or hit its token cap, so the raw text went in) both pass; "skipped:*" means cleanup never got to run (LLM
+    # not ready, died, failed, timed out) and fails.
     verdict = d.get("cleanupOutcome") or ""
-    check(c, "outcome Inserted, cleanup ran (guard verdict)", None if mode == "skeleton" else
+    check(c, "outcome Inserted, cleanup ran (accept or fallback)", None if mode == "skeleton" else
           (d.get("outcome") == "Inserted" and verdict.split(":")[0] in ("accept", "fallback")),
           {"outcome": d.get("outcome"), "cleanup": d.get("cleanupOutcome"), "skip": d.get("skipReason"), "error": d.get("error")})
     check(c, "ASR deviceName = qnn", (asr.get("deviceName") == "qnn") if npu else None, asr.get("deviceName"))

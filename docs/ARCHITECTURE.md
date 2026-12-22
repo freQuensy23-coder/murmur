@@ -28,7 +28,7 @@ to be replaced by a measurement).
 5. **Default models:** ASR Parakeet TDT 0.6B v3 (NPU context binary on SM8750, CPU int8 elsewhere and as
    fallback); cleanup LFM3 1.7B Q4_0 (NPU by default) per the catalog, Qwen3.5 0.8B preferred on CPU. Final unit
    per model from the on-phone benchmark. ADR-014, ADR-029.
-6. **The context window fits the shipped prompt (ADR-045).** The stock profile is default.v1 plus the guard (ADR-085,
+6. **The context window fits the shipped prompt (ADR-045).** The stock profile is default.v1 (ADR-085,
    docs/ml/PROMPT_EVAL.md section R): its prefix is 1,047-1,101 tokens (default.v4, still selectable: 3,116-3,256;
    VERIFIED with `llama-tokenize` on the real GGUFs by WP-10's `tokenizer_check.py`, ADR-083), so every LLM gets
    `nCtx = roundUp(prefixTokens + 5,200, 1,024)` (stock 7,168 since catalog 2026-11-20.2, default.v4 9,216, fine-tunes
@@ -48,7 +48,8 @@ to be replaced by a measurement).
    the exact `ml/ocr` pipeline (parity tests), ctx v2, Kotlin port of `prompts/render.py`. Cleanup waits at most
    800 ms for a late OCR. Screenshot and OCR text live in memory only. ADR-013, ADR-023.
 10. **Prompts packaged from `prompts/` at build time (D8)**; the Kotlin renderer and guard are byte-exact ports with
-    golden tests over all four templates. Users edit the system-prompt instructions and "My preferences"; the edit
+    golden tests over all four templates. The guard judges nothing the model wrote (ADR-095): it skips the LLM on
+    silence or hesitation sounds and falls back to the transcript only on an empty answer. Users edit the system-prompt instructions and "My preferences"; the edit
     applies only to the stock profile it was written for, never to fine-tunes. ADR-019, ADR-046.
 11. **Privacy (D9):** network only for model downloads (Hugging Face + GitHub release assets, ADR-016); the ONNX
     Runtime telemetry provider is removed from the manifest (ADR-022); no analytics; context never persisted;
@@ -407,7 +408,7 @@ Finishing, Polishing): `AsrReady`, `AsrLoadFailed`, `LlmReady`, `LlmLoadFailed`,
 | ASR load failed, no fallback installed | `UnitUnavailable(NPU)` | "Couldn't load the speech model" + Open (hub: "Download the CPU version") | Failed, audio kept |
 | ASR load failed otherwise | `EngineLoadFailed(ASR)`, `OutOfMemory(ASR)`, `EngineRuntimeMissing` | "Couldn't load the speech model" + Retry | Failed, audio kept |
 | ASR crashed/timed out twice | `ProcessDied(ASR)`, `Timeout(ASR_FINAL)` | transcription failed + Open entry | Failed, audio kept |
-| cleanup skipped / failed / timed out / too long / low memory | `LlmFailed`, `Timeout(LLM)`, `OutOfMemory(LLM)`, `LlmContextOverflow`, guard fallback | "Inserted, no cleanup" | Inserted/Copied, `cleanup_outcome = skipped:<code>` or `fallback:<rule>` |
+| cleanup skipped / failed / timed out / too long / low memory | `LlmFailed`, `Timeout(LLM)`, `OutOfMemory(LLM)`, `LlmContextOverflow`, empty or truncated answer | "Inserted, no cleanup" | Inserted/Copied, `cleanup_outcome = skipped:<code>` or `fallback:{R1_empty, truncated}` |
 | insertion rejected / no field / app changed | `InsertRejected`, `NoEditableField`, `TargetChanged` | "Copied. Paste it anywhere" | Copied |
 | password field at delivery | — | nothing (Idle) | nothing |
 | accessibility service killed | `AccessibilityOff` | no bubble; red banner in Dashboard/Settings | Failed with audio if Listening; text kept if later |
@@ -492,7 +493,7 @@ cost: the 1.2-1.4 GB of `:llm` stays resident longer).
 
 `CleanupBudget.plan` (pure, `core/dictation/Config.kt`) estimates tokens at 0.40 tokens/char (measured 0.31-0.34 on
 the ctx v2 goldens with both tokenizers, VERIFIED), reserves 1,850 chars for the context block, requires room for
-1.1 × transcript tokens of output (caps at 1.5 ×, the guard's R4 limit) and an expected time ≤ 40 s.
+1.1 × transcript tokens of output (caps at 1.5 ×; a stop at the cap is `fallback:truncated`) and an expected time ≤ 40 s.
 
 | Path (AI Hub S25 speeds, [I] until DC2/DC9) | Longest cleaned dictation | Beyond it |
 |---|---|---|
@@ -740,7 +741,7 @@ Target: < 60 s per unit on the phone; every usable unit is measured when the use
 | Model kind | Measured | Validity gate (`BenchValidity`) | Shown (DESIGN 6.4) |
 |---|---|---|---|
 | ASR | cold/warm load ms; clips (FLEURS dev CC-BY-4.0, ≈ 10-12 s each: ru, en, mixed; only clips whose languages are all in `languages.codes`; resampled for 8 kHz models) pushed through the same `AsrSession` **as fast as `accept()` allows**, one warm-up + one measured pass per clip; RTF× = audio ms / Σ decode ms; tail ms of the last segment; WER vs the reference; peak memory (VmHWM + PSS + system availMem drop); unit actually used (`LoadInfo.deviceName`) | median WER ≤ 20 % and ≤ the same model's CPU WER + 5 pp when a CPU record exists | Faster than real time (×), Load time, Peak memory, Ran on, per-sample times |
-| LLM | cold load; synthetic pp (512 tokens) and tg (128 tokens) via `mllm_bench`; fixed cleanup case (real system prefix + ≈ 60-word ru transcript + 200-token context): TTFT, prefill tok/s, decode tok/s, end-to-end ms; op placement share on HTP | non-empty, guard ACCEPT, mostly Cyrillic, stop reason EOG | Writing speed, Reading speed, First word, Peak memory, "A 60-word dictation is cleaned up in about N s" (`BenchSummary`) |
+| LLM | cold load; synthetic pp (512 tokens) and tg (128 tokens) via `mllm_bench`; fixed cleanup case (real system prefix + ≈ 60-word ru transcript + 200-token context): TTFT, prefill tok/s, decode tok/s, end-to-end ms; op placement share on HTP | non-empty, stop reason EOG (facts only; the text is not judged, ADR-095) | Writing speed, Reading speed, First word, Peak memory, "A 60-word dictation is cleaned up in about N s" (`BenchSummary`) |
 | OCR | ms per bundled screenshot (cover 1080×2520 and inner 1968×2184), boxes found, load, memory | boxes > 0, line count, boxes ±2 px, conf ±0.02 per page; over the run at most ceil(2 % of the lines) differing texts and CER ≤ 0.5 % over all characters (`OcrGoldenMatch`, ADR-080) | ms per screenshot (OCR rows under "Support models") |
 
 Results: `BenchmarkRecord(artifact, unit, appVersion, Build.FINGERPRINT, time, result{…, valid, invalidReason})` in
@@ -856,10 +857,10 @@ Tests use `kotlinx-coroutines-test` (`runTest`, virtual time for every timer in 
 stable and stored (`history.failure_code`, `cleanup_outcome`), `retryable` drives the Retry action, `detail` never
 contains user text, screen text or paths. Families: `perm.*`, `model.*` (asr_missing, vad_missing), `ctx.*`, `sys.*`,
 `audio.*` (incl. `audio.lost`, ADR-074), `engine.*` (load, runtime missing, unit unavailable, process died, OOM), `timeout.<stage>` (incl.
-llm_prefix, llm_ready, bench), `asr.*`, `llm.*` (incl. `llm.too_long`, `llm.guard.<rule>`), `ocr.*`, `insert.*`,
-`dl.*` (incl. `dl.paused`, ADR-073), `catalog.*`, `data.*`, `internal`. Cleanup outcomes: `accept`, `fallback:<guard rule>`,
+llm_prefix, llm_ready, bench), `asr.*`, `llm.*` (incl. `llm.too_long`, `llm.guard.{R1_empty, truncated}`; rows of v0.2.4 and earlier may hold removed rule names), `ocr.*`, `insert.*`,
+`dl.*` (incl. `dl.paused`, ADR-073), `catalog.*`, `data.*`, `internal`. Cleanup outcomes: `accept`, `fallback:R1_empty`,
 `fallback:truncated`, `skipped:{none, no_model, password, low_memory, llm_load, llm_died, llm_not_ready, llm_failed,
-timeout, too_long}`, `empty:<guard reason>` (guard EMPTY → NoSpeech) (ADR-068). Mapping to bubble
+timeout, too_long}`, `empty:{empty, filler_only}` (guard EMPTY → NoSpeech) (ADR-068; older rows may hold `empty:asr_hallucination`). Mapping to bubble
 and history: section 5.5; to hub rows: `InstallState.Paused/Failed(error)`.
 
 ---
@@ -880,7 +881,7 @@ and history: section 5.5; to hub rows: `InstallState.Paused/Failed(error)`.
 | Device | `tools/device/*.sh` + `docs/DEVICE_CHECKLIST.md` | NPU paths, real latency/memory, One UI behaviour, real OCR screenshots, real fold hardware | owner, one pass |
 
 LLM outputs are never compared as exact strings across devices or kernels (llm spike: punctuation differed between
-AVX2 / ivybridge / icelake); tests assert guard verdicts, non-emptiness, scripts and known substrings.
+AVX2 / ivybridge / icelake); tests assert cleanup outcomes, non-emptiness, scripts and known substrings.
 
 ---
 

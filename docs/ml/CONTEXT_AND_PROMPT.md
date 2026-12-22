@@ -7,7 +7,9 @@
 > authors and a ranked term list (§0.3, §0.4, §4.4, §4.5), the v1 ContextPacket (§6) and the v1 user-message layout
 > (§7.4). Current spec: `prompts/context.schema.v2.json`, `prompts/render.py` `render_context_v2` (measured choices in
 > `docs/ml/PROMPT_EVAL.md`), shipped stock prompt `prompts/profiles/default.v1.json` (PROMPT_EVAL.md §0). OCR model choice (§3), privacy (§5), tone and
-> preferences (§7.5), decoding (§7.6) and the guard (§7.7 → `prompts/guard.py`) still apply.
+> preferences (§7.5) and decoding (§7.6) still apply. The output validator of §7.7 is **superseded** (2026-12, ADR-095): the
+> app no longer judges or rejects model output; `prompts/guard.py` only skips the LLM on silence and falls back to the
+> transcript on an empty answer.
 
 Owner of this doc: ML post-processing. Date: 2026-11-18. Status: design; nothing here was validated on a Fold7 (no device attached).
 Companion: `docs/ml/DATA_AND_TRAINING_PLAN.md`. Prompt files: `prompts/` (see `prompts/README.md`).
@@ -25,7 +27,7 @@ Legend: **[V]** verified in this session from a primary source or by my own meas
 5. **Privacy is enforced before rendering**: no capture for password fields, `FLAG_SECURE` windows, sensitive-data nodes, a default denylist of finance/password/authenticator apps and Murmur itself; OTP codes, card numbers and IBANs are redacted; context is never written to history. **[V APIs / I policy]**
 6. **Prompt = fixed system prefix + per-request user message.** The system prefix (rules + 7 examples, ~1,040 tokens; 90 tokens for our fine-tunes) never changes between requests, so its KV cache can be reused. The user message is `Style:` line → `<context>` → `<transcript>`, ~200–300 tokens. Untrusted screen text cannot open or close tags (`<`/`>` → `‹`/`›`). **[I; token counts V]**
 7. **Two system prompts**: `default.v1` for prompted models (LFM3-1.7B, Qwen3.5-0.8B/2B, LFM2.5) and `finetuned.v1` (short) for Murmur fine-tunes, whose behaviour lives in the weights. User customisation is a separate **"My preferences"** block appended to either prompt with a guard sentence; per-app tone is a trusted `Style:` line in the user message; "Edit default instructions" exists for prompted models with a reset button. **[I]**
-8. **Decoding: greedy, thinking off, no presence/repetition penalties**, plus an output validator that falls back to the raw transcript when the model answers, translates, explodes in length or returns nothing for a non-empty input (§7.7). **[I]**
+8. **Decoding: greedy, thinking off, no presence/repetition penalties**, plus an output validator that falls back to the raw transcript when the model answers, translates, explodes in length or returns nothing for a non-empty input (§7.7). **[I]** *Superseded (ADR-095): only the empty-answer fallback remains.*
 9. **Model note**: LFM2.5-350M and LFM2.5-1.2B do **not** list Russian among supported languages; LFM3-1.7B, LFM2.5-2.6B and Qwen3.5 do. For a ru+en user, LFM2.5 ≤1.2B should be marked "English only" in the Model hub. **[V model cards]**
 
 What I could not do: run the prompts through the candidate LLMs. Local LLM inference on the shared server was blocked by the session's permission policy (two attempts: `llama-server`, then `llama-completion`). The harness `prompts/eval/run_smoke.py` and 24 cases are ready; running them is a request to the orchestrator (see the structured output).
@@ -287,6 +289,10 @@ Preferences live in the system prompt (they change rarely → still cacheable); 
 Greedy (temperature 0 / top-k 1). The vendors' recommended sampling (Qwen3.5 non-thinking: temperature 1.0, presence_penalty 2.0; LFM3: temperature 0.1, repetition_penalty 1.1 — [Qwen card](https://huggingface.co/Qwen/Qwen3.5-0.8B), [LFM3 card](https://huggingface.co/LiquidAI/LFM3-1.7B)) is tuned for chat; presence/repetition penalties actively push an editor away from copying input words. `max_new_tokens = min(1024, 2·transcript_tokens + 64)`. Stop on `<|im_end|>`.
 
 ### 7.7 Output validator (Android, deterministic) **[I]**
+
+*Superseded (2026-12, ADR-095): none of the rejection rules below exist any more. The app inserts the model text as
+written and falls back to the raw transcript only when the model returns nothing or hits its token cap. Kept as the
+original design.*
 
 Reject the LLM output and insert the raw transcript (with first-letter capitalisation) if any holds: empty output for a transcript with ≥ 2 words; length ratio output/transcript (in words) > 1.6 or < 0.35 for transcripts ≥ 6 words; script mismatch (transcript ≥ 70 % Cyrillic letters but output < 30 %, or vice versa); output starts with an assistant preamble (`^(Sure|Certainly|Here is|Конечно|Вот (исправленный|ваш)|Исправленный текст)`); output contains `<context>`, `<transcript>` or `Style:`; output contains a `matched_transcript=false` term that is absent from the transcript's phonetic key (inserted distractor). Strip wrapping quotes/backticks the model may add. Log only counters locally.
 

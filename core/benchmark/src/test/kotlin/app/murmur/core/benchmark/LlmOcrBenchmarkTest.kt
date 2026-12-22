@@ -23,7 +23,7 @@ import org.junit.Test
 
 class LlmOcrBenchmarkTest {
     @Test
-    fun llmFixedCaseThroughTheRealPrefixAndGuard() = runTest {
+    fun llmFixedCaseThroughTheRealPrefix() = runTest {
         val entry = BenchRig.QWEN
         val rig = BenchRig(this)
         val llm = rig.fake.llm
@@ -40,7 +40,6 @@ class LlmOcrBenchmarkTest {
         assertEquals("qwen3.5-0.8b@q4_0", record.artifactId.value) // the catalog's default artifact
         val r = record.result as BenchmarkResultData.Llm
         assertTrue(r.valid)
-        assertEquals("accept", r.guardAction)
         assertEquals(LlmStats.STOP_EOG, r.stopReason)
         // FakeLlmEngine stats: prefill 1 ms, ttft 2 ms, decode 3 ms, total 5 ms.
         assertEquals(5.0, r.e2eMs, 1e-9)
@@ -73,9 +72,11 @@ class LlmOcrBenchmarkTest {
     @Test
     fun llmValidityGate() = runTest {
         val entry = BenchRig.QWEN
+        // The output text is not judged: an answer in another script than the case is a valid run.
         val english = BenchRig(this).also { it.fake.llm.output = { "Yes, Timur already checked the contract." } }
         val r1 = (english.run(entry).last() as BenchProgress.Finished).records.single().result
-        assertEquals("wrong_script", r1.invalidReason)
+        assertTrue(r1.valid)
+        assertNull(r1.invalidReason)
 
         val truncated = BenchRig(this).also { it.fake.llm.stopReason = LlmStats.STOP_MAX_TOKENS }
         val r2 = (truncated.run(entry).last() as BenchProgress.Finished).records.single().result as BenchmarkResultData.Llm
@@ -85,9 +86,8 @@ class LlmOcrBenchmarkTest {
         val empty = BenchRig(this).also { it.fake.llm.output = { "" } }
         val r3 = (empty.run(entry).last() as BenchProgress.Finished).records.single().result as BenchmarkResultData.Llm
         assertEquals("empty", r3.invalidReason)
-        assertEquals("fallback", r3.guardAction)
 
-        for (rig in listOf(english, truncated, empty)) {
+        for (rig in listOf(truncated, empty)) {
             assertNull(BenchScores.lookup(rig.saved(entry)).score(entry.artifacts.first().id, ComputeUnit.CPU))
             assertNull(BenchScores.llmSpeed(rig.saved(entry), entry.artifacts.first().id, ComputeUnit.CPU))
         }

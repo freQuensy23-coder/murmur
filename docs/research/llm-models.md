@@ -114,7 +114,8 @@ Recommended sampling for cleanup is greedy (temperature 0).
 - Liquid's validated non-greedy defaults are temperature 0.1 / top_k 50 / repetition penalty 1.05 (LFM2.5) or 1.1 (LFM3).
 - ScribeKey and Sotto found `repetition_penalty 1.05` prevents rare loops on long inputs with LFM2.5-350M ([Sotto card](https://huggingface.co/juanquivilla/sotto-cleanup-lfm25-350m)). Keep 1.05 as a guard for LFM.
 
-App-side guards are prior-art consensus:
+App-side guards are prior-art consensus (*Murmur does not follow this: ADR-095 removed every rule that judges or rejects the
+model's output; only the think-block strip and the empty-output fallback remain*):
 - Strip any `<think>…</think>`.
 - If the output is empty, more than 3× the input length, or contains a label or answer pattern, insert the raw transcript instead ([Muesli](https://huggingface.co/Muesli-HQ/qwen35-2b-muesli-cleanup-v12-gguf), [Sasayaki](https://github.com/pluja/sasayaki)).
 
