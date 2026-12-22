@@ -1,3 +1,15 @@
+"""Dataset v3.1 hardening: re-transcribe eligible rows through real TTS -> phone channel -> ONNX ASR.
+
+Reads ``IN_DIR/{split}.jsonl.zst`` (dataset v3 layout), writes ``OUT_DIR/{split}.jsonl.zst``; finished rows are
+appended to ``CHECKPOINT_DIR/{split}.done.jsonl``, so re-running the same command resumes. Rows whose real round
+trip fails the realism checks fall back to the simulated channel (``--mined DIR``, as in ``ml.data.generate``).
+Needs the round-trip venv (``ml/roundtrip/requirements.txt``) and the ``zstd`` binary; models are fetched into
+``$MURMUR_ROUNDTRIP_CACHE`` (default ``.cache/ml/roundtrip``). All paths are arguments, nothing is hard-coded:
+
+  tools/heavy .cache/ml/roundtrip/venv/bin/python -m ml.data.harden_real_asr \
+      --in-dir DATA_V3 --out-dir DATA_V3_1 --checkpoint-dir DATA_V3_1/ckpt \
+      --mined ml/roundtrip/samples/mined/full --workers 8 --threads 2 [--splits hard_test --limit 20]
+"""
 from __future__ import annotations
 
 import argparse
@@ -718,14 +730,14 @@ def harden_split(split: str, in_dir: Path, out_dir: Path, checkpoint_dir: Path,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Harden Murmur dataset_v3 with real TTS -> phone channel -> ONNX ASR.")
-    ap.add_argument("--in-dir", type=Path, required=True)
-    ap.add_argument("--out-dir", type=Path, required=True)
-    ap.add_argument("--checkpoint-dir", type=Path, required=True)
-    ap.add_argument("--mined", type=str, default=None)
+    ap.add_argument("--in-dir", type=Path, required=True, help="dataset v3 dir with {split}.jsonl.zst")
+    ap.add_argument("--out-dir", type=Path, required=True, help="where the hardened {split}.jsonl.zst go")
+    ap.add_argument("--checkpoint-dir", type=Path, required=True, help="per-split resume checkpoints")
+    ap.add_argument("--mined", type=str, default=None, help="mined noise tables for the simulated fallback")
     ap.add_argument("--splits", type=str, default="hard_test,test,dev,train")
     ap.add_argument("--workers", type=int, default=8)
-    ap.add_argument("--threads", type=int, default=2)
-    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--threads", type=int, default=2, help="ONNX threads per worker")
+    ap.add_argument("--limit", type=int, default=0, help="first N rows per split only (smoke run)")
     args = ap.parse_args(argv)
 
     summaries = []
