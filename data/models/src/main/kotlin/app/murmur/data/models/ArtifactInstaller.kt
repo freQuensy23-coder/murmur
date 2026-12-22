@@ -105,8 +105,10 @@ class ArtifactInstaller(
         log.event("update_start", "artifact" to id.value, "from" to old.catalogVersion, "to" to catalog.catalogVersion)
         val r = fetchAndUnpack(catalog, a, staging)
         if (r is Outcome.Err) {
-            // Resumable: the parts stay for the next run. Anything else: the staged files are useless.
-            val keep = r.error == MurmurError.NoNetwork || r.error == MurmurError.LowStorage
+            // Resumable (network, server, disk full): the parts and the request stay for the next run or the job's
+            // retry. A bad file or layout: the staged files are useless.
+            val keep = r.error == MurmurError.NoNetwork || r.error == MurmurError.LowStorage ||
+                r.error is MurmurError.DownloadFailed || r.error is MurmurError.Timeout
             if (!keep) storage.dropStaged(id)
             log.event("update_failed", "artifact" to id.value, "code" to r.error.code, "keptParts" to keep)
             return r

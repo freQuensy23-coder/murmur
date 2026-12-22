@@ -193,7 +193,8 @@ class ModelDownloads(
             val c = withTimeoutOrNull(catalogWaitMs) { catalog.loaded() }
             if (c == null && catalog.catalog.value.artifact(id) == null) {
                 log.event("job_catalog_not_loaded", "artifact" to id.value, "waitedMs" to catalogWaitMs)
-                states.set(id, InstallState.Queued(wifiOnly))
+                // An installed artifact (an update's job) stays Installed: its files keep serving dictation.
+                if (!storage.isInstalled(id)) states.set(id, InstallState.Queued(wifiOnly))
                 return Outcome.Err(MurmurError.Timeout(Stage.DOWNLOAD))
             }
             val effective = c ?: catalog.catalog.value
@@ -204,7 +205,10 @@ class ModelDownloads(
             // ArtifactInstaller maps its own failures; this is the last line before the job's process.
             log.event("job_exception", "artifact" to id.value, "err" to e.javaClass.simpleName)
             val error = MurmurError.Internal("job: ${e.javaClass.simpleName}")
-            states.set(id, InstallState.Failed(error))
+            // An update fails as the update's progress; the installed files stay Installed and in use.
+            val cur = states.get(id)
+            if (cur !is InstallState.Installed) states.set(id, InstallState.Failed(error))
+            else if (cur.update != null) states.setProgress(id, InstallState.Failed(error))
             return Outcome.Err(error)
         } finally {
             running.remove(id, job)

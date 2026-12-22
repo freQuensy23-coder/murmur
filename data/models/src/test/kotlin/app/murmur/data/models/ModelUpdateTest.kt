@@ -179,6 +179,24 @@ class ModelUpdateTest {
     }
 
     @Test
+    fun aServerErrorKeepsTheUpdateRequestSoTheJobRetryFinishesIt() = runBlocking {
+        val d = installThenCatalog(plainV1, plainV1.files[0] to modelV1, catalogWith(plainV2, archived(tarV1)))
+        serve(plainV2.files[0] to modelV2)
+        net.status = 503   // retried by the job (ModelDownloadJob.wantsRetry)
+        d.enqueue(plainV1.id, wifiOnly = true, update = true)
+        val r = d.runJob(plainV1.id, wifiOnly = true)
+        assertTrue(r.toString(), r is Outcome.Err && r.error is MurmurError.DownloadFailed)
+        assertTrue("the request survives for the retry", storage.updateRequested(plainV1.id))
+        assertArrayEquals(modelV1, storage.file(plainV1.id, "model.onnx").readBytes())
+        assertNotNull(installed(d, plainV1.id).update)
+        net.status = null
+        assertTrue(d.runJob(plainV1.id, wifiOnly = true) is Outcome.Ok)
+        assertNull(installed(d, plainV1.id).update)
+        assertArrayEquals(modelV2, storage.file(plainV1.id, "model.onnx").readBytes())
+        assertEquals(emptyList<File>(), leftovers(plainV1.id))
+    }
+
+    @Test
     fun aUserPauseOfAnUpdateLeavesTheArtifactInstalled() = runBlocking {
         val d = installThenCatalog(plainV1, plainV1.files[0] to modelV1, catalogWith(plainV2, archived(tarV1)))
         d.enqueue(plainV1.id, wifiOnly = true, update = true)
