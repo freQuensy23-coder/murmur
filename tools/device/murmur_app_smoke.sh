@@ -259,7 +259,7 @@ for lib in "${NPU_LIBS[@]}"; do grep -q " $lib\$" <<<"$listing" || missing+=("$l
 if [ "${#missing[@]}" -gt 0 ]; then
   if [ "$emulator" = 0 ]; then
     cat >&2 <<EOF
-This APK has no Qualcomm NPU libraries (${missing[*]}): DC8 needs the local, non-redistributed NPU build (ADR-048):
+This APK has no Qualcomm NPU libraries (${missing[*]}): DC8 needs a debug build with the NPU libraries (ADR-048):
   HEXAGON_SDK_DIR=.cache/spikes/llm-npu/work/hexagon-sdk tools/heavy native/llama/build_android.sh npu jnilibs
   tools/heavy native/sherpa/build-android.sh all .cache/native/jniLibs/sherpa
   tools/gw --max-workers=6 :app:assembleDebug :app:assembleDebugAndroidTest :testapps:target:assembleDebug \\
