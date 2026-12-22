@@ -1,5 +1,5 @@
 {
- "note": "multiplier on the mined non-term word substitution/deletion rates per (model, language); previous factor x real/synthetic word-miss rate of the built set",
+ "note": "multiplier on the mined non-term word substitution/deletion rates per (model, language); raised GigaAM/T-One ru/mixed to phone-channel floor (>=1.40)",
  "fitted_on": ".cache/ml/data/synth_v3",
  "fitted": "2026-11-20",
  "factors": {
@@ -7,12 +7,12 @@
    "en": 2.0
   },
   "gigaam-v3-e2e-ctc@onnx-int8": {
-   "mixed": 0.731,
-   "ru": 1.31
+   "mixed": 1.45,
+   "ru": 1.45
   },
   "gigaam-v3-e2e-rnnt@onnx-int8": {
-   "mixed": 0.612,
-   "ru": 1.327
+   "mixed": 1.4,
+   "ru": 1.4
   },
   "nemotron-3.5-asr-streaming-0.6b@onnx-int8-560ms": {
    "en": 1.974,
@@ -38,7 +38,7 @@
    "ru": 2.0
   },
   "t-one@onnx": {
-   "mixed": 1.174,
+   "mixed": 1.4,
    "ru": 1.674
   },
   "whisper-large-v3-turbo@onnx-int8": {

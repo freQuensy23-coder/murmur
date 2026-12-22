@@ -234,3 +234,17 @@ Ranked by aggregated error rate across all 10 ASR models (minimum `n >= 20` prim
 2. **Version-digit collapse and drift**: GigaAM v3 e2e collapses decimals (`3.8 -> 38`, `4.7 -> 47`, `5.5 -> 5 5`), and Parakeet/GigaAM occasionally drift to a sibling version (`Claude Sonnet 5 -> CloudSonnet 5.5`, `GPT-5.6 Sol -> GPT-6, сол`). Dataset v3 explicitly pairs sibling versions as `near_miss` distractors so the model keeps the spoken version rather than blindly copying an on-screen sibling.
 3. **Concatenated model+size tokens**: `Qwen3.8 27B -> QN 3.827B`, `LFM2.5-1.2B -> LFM 2.51.2B`, `LFM2.5-24B-A2B -> LFM 2.524B, a 2B`. Restoring exact spacing, hyphens, and underscores (`IQ2_XXS`, `Q8_0`) requires training on real mined manglings paired with real screen OCR.
 4. **Russian IT verb inflection**: `засабмитить` (88.7% error across all Russian-capable models, 100% on GigaAM v3 e2e RNNT) and `ресёрчить` / `зафайнтюнить` / `промптик` show vowel reduction (`засобмитить`, `промтик`) even in pure Russian speech.
+
+## 7. Dataset v3.1 Phone-Channel Hardening (2026-12-13)
+
+Studio-clean TTS mining and the initial simulated noise channel left non-term Russian/mixed transcripts overly clean (GigaAM rows averaged 0.70 noise events/row, `word_noise_scale.v1.json` damped GigaAM `mixed` to `0.612`, and 56.1% of secondary Latin tech terms such as `GPU`/`API`/`VPN`/`S3`/`Slack` remained untouched in Latin).
+
+Dataset v3.1 (`ml/data/harden_real_asr.py`) replaces synthetic text-only noise with **real TTS → degraded phone-microphone audio (`phone_noisy` 55% / `phone` 30% / `far` 15% from `ml/roundtrip/channel.py`) → real ONNX ASR** across all 4 splits (`train`, `dev`, `test`, `hard_test`), plus upgraded simulated fallback noise (`ml/data/synth/channel.py`, `ml/data/synth/build.py`, `ml/data/probe/word_noise_scale.v1.json` >= 1.40 for GigaAM `ru`/`mixed`, secondary well-known Latin tech mangling, and GigaAM punctuation perturbations):
+
+- **Real degraded-audio ASR coverage**: **3,532 / 4,768 rows (74.1% of all rows; 91.5% of the 3,861 eligible rows)** across `phone_noisy` (1,845), `phone` (1,154), and `far` (533); `no_op`, `near_no_op`, `noise_only`, `asr_artifact`, and `context_counterpart` no-invention targets remain intact.
+- **GigaAM v3 share**: **2,583 / 4,768 rows (54.2% of all rows)** — `1,992` `gigaam-v3-e2e-rnnt@onnx-int8` + `591` `gigaam-v3-e2e-ctc@onnx-int8`, of which **2,194 (84.9%)** are real degraded-audio ONNX transcripts.
+- **Realism lift (before → after)**:
+  - Raw `WER(target, transcript)`: `21.36% → 24.69%` overall (`23.10% → 25.05%` on GigaAM `ru`/`mixed`); `plain` WER `13.11% → 17.25%`.
+  - Pure ASR corruption `WER(spoken, transcript)`: `14.60% → 21.62%` overall (`16.64% → 23.47%` on GigaAM `ru`/`mixed`).
+  - Secondary Latin tech terms (`GPU`/`API`/`VPN`/`S3`/`Slack`/etc.) left clean in RU/mixed transcripts: `56.1% (222/396) → 27.0% (107/396)` overall, and `50.2% (116/231) → 24.5% (87/355)` on GigaAM.
+- **Invariants preserved**: **0** strict schema errors, **0** near-eval contamination hits (`ml.data.contam`), and **0** group/scenario/pair/entity/hard-term/family leaks across splits.

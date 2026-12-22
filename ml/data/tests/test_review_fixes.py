@@ -88,3 +88,16 @@ def test_final_style():
                            random.Random(0)) == "Ты придёшь, вопросительный знак."
     assert ch._final_style("It’s fine, okay.", "It's fine, okay.", "m", "en", [], random.Random(0)) == "It's fine, okay"
     assert ch._final_style("без знаков", "без знаков", "m", "ru", ["style:no_punct"], random.Random(0)) == "без знаков"
+
+
+def test_secondary_tech_ru_forms_without_loosening_hard_terms():
+    ctx = {"v": 2, "app": {"category": "messaging"}}
+    for term, form in [("GPU", "джипию"), ("GPU", "ГПУ"), ("API", "апи"), ("VPN", "випиэн"),
+                       ("S3", "эс три"), ("Slack", "слаг"), ("GitHub", "гитхаб")]:
+        assert B.term_restore_ok(term, form), (term, form)
+        assert B.unsupported_term_garbles([f"term:{term}->{form}:ru_tech"], f"Проверь {term}", ctx) == []
+        assert B.unrecoverable(f"Проверь {term}.", f"Проверь {form}.", "") == []
+    # Hard terms remain strictly gated on screen support
+    assert not B.term_restore_ok("Traefik", "трефик")
+    assert not B.term_restore_ok("Parquet", "паркет")
+    assert B.unsupported_term_garbles(["term:Traefik->трефик:ru_tech"], "Проверь Traefik", ctx) != []

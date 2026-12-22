@@ -49,6 +49,10 @@ def rule_errors(rec: dict) -> list[str]:
         for e in meta.get("entities") or []:
             if not shown(e):
                 out.append(f"{cat}:not_shown:{e}")
+        if cat == "context_resolution":
+            for d in meta.get("distractors") or []:
+                if not shown(d):
+                    out.append(f"context_resolution:distractor_not_shown:{d}")
     elif cat == "near_miss":
         for d in meta.get("distractors") or []:
             if not shown(d):

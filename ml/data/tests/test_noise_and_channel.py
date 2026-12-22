@@ -81,3 +81,41 @@ def test_channel_mined_adapter_uses_noise_py():
     hyp2, ev2 = ch.transcribe("Слушай, я обновил ClickHouse в пятнадцать тридцать.", "", "mixed", ch.models("mixed")[0],
                               [{"text": "ClickHouse", "category": "databases_data"}], seed=5, severity=1.0)
     assert hyp1 == hyp2 and ev1 == ev2 and hyp1
+
+
+def test_gigaam_mangles_secondary_latin_tech_terms():
+    ch = Channel(None)
+    spoken = "Проверь GPU и API через VPN, потом залей в S3 и напиши в Slack про Docker и GitHub."
+    garbled_hits = 0
+    total_checks = 0
+    for seed in range(25):
+        hyp, ev = ch.transcribe(spoken, spoken, "ru", "gigaam_v3_e2e", [], seed=seed, severity=1.0)
+        for tok in ("GPU", "API", "VPN", "S3", "Slack", "Docker", "GitHub"):
+            total_checks += 1
+            if tok not in hyp:
+                garbled_hits += 1
+    assert garbled_hits / total_checks >= 0.65, f"expected >=65% secondary Latin garble, got {garbled_hits}/{total_checks}"
+
+
+def test_gigaam_punct_perturbations_and_noise_scale():
+    import json
+    scale = json.loads((REPO / "ml" / "data" / "probe" / "word_noise_scale.v1.json").read_text(encoding="utf-8"))
+    for m in ("gigaam-v3-e2e-rnnt@onnx-int8", "gigaam-v3-e2e-ctc@onnx-int8"):
+        assert scale["factors"][m]["ru"] >= 1.35
+        assert scale["factors"][m]["mixed"] >= 1.35
+
+    ch = Channel(None)
+    q = "Ты уверен, что сервис упал, но логи уже уехали в хранилище, если смотреть на вчерашний график?"
+    seen_drop_comma = False
+    seen_q_to_dot = False
+    seen_mid_dot = False
+    for seed in range(60):
+        ev = []
+        out = ch._gigaam_punct(q, "gigaam-v3-e2e-rnnt@onnx-int8", "ru", ev, random.Random(seed), 1.0)
+        if any(e.startswith("punct:drop_comma:") for e in ev):
+            seen_drop_comma = True
+        if "punct:q_to_dot" in ev and out.endswith("."):
+            seen_q_to_dot = True
+        if "punct:mid_dot" in ev:
+            seen_mid_dot = True
+    assert seen_drop_comma and seen_q_to_dot and seen_mid_dot

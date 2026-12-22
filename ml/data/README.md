@@ -67,6 +67,7 @@ Owner of `ml/data/`, `ml/common/`, `docs/ml/DATA_CARD.md`. Binding: `docs/ml/PLA
 |---|---|
 | `generate.py` | ONE command: plan -> teacher (resumable shards) -> render + OCR + noise + filters (worker pool) -> dedup -> exact counts -> split |
 | `recheck.py` | re-apply CONTEXT_V2 rules to stored records with the current `prompts/render.py` (no OCR, no teacher) |
+| `harden_real_asr.py` | dataset v3.1: real TTS -> phone channel -> ONNX ASR transcripts for a built v3 set (resumable) |
 | `synth/sampler.py` | scenario planner: category/lang/app/field/screen-absent/persona/terms/distractors/injection/noise/render knobs |
 | `synth/screen.py` | render specs, real / fixture backends, OCR-line rule checks |
 | `synth/screen_fixture.py` | layout-only stand-in (tests; refused for full-size runs) |
@@ -104,6 +105,17 @@ make -C ml/data rebuild                              # build from the shards (--
 # --sample K builds K answered scenarios only (scratch check, job ids unchanged)
 make -C ml/data audit                                # data-review numbers of OUT (vs the real round trip)
 $PY -m ml.data.recheck --run .cache/ml/data/synth_v3  # after any prompts/render.py change
+```
+
+Dataset v3.1 (phone-hardened, `docs/ml/TERMS_RESEARCH.md` section 7) re-transcribes the eligible rows of a v3 set
+(`DATA_V3/{train,dev,test,hard_test}.jsonl.zst`) through real TTS -> `ml/roundtrip/channel.py` phone channel -> ONNX
+ASR. It needs the round-trip venv (`ml/roundtrip/requirements.txt`) and `zstd`; models are fetched on first use into
+`$MURMUR_ROUNDTRIP_CACHE` (default `.cache/ml/roundtrip`). Resumable through the checkpoint dir:
+
+```bash
+tools/heavy .cache/ml/roundtrip/venv/bin/python -m ml.data.harden_real_asr \
+  --in-dir DATA_V3 --out-dir DATA_V3_1 --checkpoint-dir DATA_V3_1/ckpt \
+  --mined ml/roundtrip/samples/mined/full --workers 8 --threads 2   # --splits hard_test --limit 20 for a smoke run
 ```
 
 Output: `OUT/{train,dev,test}.jsonl`, `OUT/stats.json` (incl. `provenance`, `asr_disfluency`), `OUT/REPORT.md`,

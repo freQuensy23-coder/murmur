@@ -187,7 +187,8 @@ def main(argv=None) -> int:
         info["rescored_on"] = platform.node()
     hard_sets = {scoring.set_name(d) for d in a.data if str(d).endswith("hard_test.jsonl") or "hard" in Path(str(d)).name}
     gen_rows = [r for r in rows if r.get("set") not in hard_sets] if hard_sets else rows
-    gen_summ = metrics.summarize(gen_rows) if hard_sets and gen_rows else summ
+    # a hard-only run has no general rows: its general gates are NO_DATA, never measured on the hard rows
+    gen_summ = (metrics.summarize(gen_rows) if gen_rows else {"overall": {}}) if hard_sets else summ
     g = gates.evaluate(gen_summ, backend=kind)
     report = {"info": info, "summary": summ, "gates": g}
     if hard_sets:

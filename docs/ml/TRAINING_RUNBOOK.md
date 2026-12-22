@@ -560,22 +560,26 @@ runs on the real data shape, file names and set breakdown, not the recipe.
 * LFM3 licence: fine-tunes inherit the US$10M revenue threshold — owner decision before shipping an LFM3 fine-tune.
 * Python on the dev server can hang connecting to huggingface.co (IPv6 first, no fallback); `bootstrap.sh`
   checks this on the pod and prefers IPv4 via `/etc/gai.conf` if needed.
-## 6. Dataset v3 Addendum (2026-12-12) — S3 Pull, LoRA Matrix, Quality Gates & Compact Retention
+## 6. Dataset v3 Addendum (2026-12-12; v3.1 phone-hardened 2026-12-13) — S3 Pull, LoRA Matrix, Quality Gates & Compact Retention
 
 Dataset v3 extends the v2 synthetic set with a family-split hard-terms slice (`docs/ml/TERMS_RESEARCH.md`,
-`ml/roundtrip/probe/terms_v3.jsonl`, 10 real ONNX ASR models, 50 % `gigaam-v3-e2e-rnnt`/`ctc` weight on GigaAM-eligible `ru` +
-`mixed` (`ru_terms`) speech, 100 % real OCR via `ml.screens.build_ctx`). All durable artifacts live in Garage S3 bucket
-`murmur-ml` under `v3/` (`https://s3.yane.gay`, path-style, region `garage`).
+`ml/roundtrip/probe/terms_v3.jsonl`, 100 % real OCR via `ml.screens.build_ctx`). In **v3.1** (`ml/data/harden_real_asr.py`),
+all eligible utterances across all 4 splits were passed through **real TTS → degraded phone-microphone channels
+(`phone_noisy` 55 % / `phone` 30 % / `far` 15 % from `ml/roundtrip/channel.py`) → real ONNX ASR** (`75 % gigaam-v3-e2e-rnnt`,
+`20 % gigaam-v3-e2e-ctc`, `5 % t-one` on `ru`/`mixed`; `60 % parakeet-tdt-0.6b-v3`, `25 % parakeet-ultra-0.6b`,
+`15 % nemotron-3.5-asr-streaming-0.6b` on `en`/code-switched), yielding **3,532 / 4,768 real-audio ASR transcripts
+(74.1 % of all rows; 91.5 % of the 3,861 eligible rows)** and **2,583 GigaAM v3 rows (54.2 % of dataset)**.
+All durable artifacts live in Garage S3 bucket `murmur-ml` under `v3/` (`https://s3.yane.gay`, path-style, region `garage`).
 
-### 6.1 Dataset v3 composition & S3 pull
+### 6.1 Dataset v3.1 composition & S3 pull
 
-| Split file (`s3://murmur-ml/v3/dataset_v3/`) | Rows | Slice breakdown | Zstd size | Uncompressed |
-|---|---:|---|---:|---:|
-| `train.jsonl.zst` | 3,855 | 2,986 `v2base` + 869 `hard` | 1.38 MB | 14.00 MB |
-| `dev.jsonl.zst` | 417 | 300 `v2base` + 117 `hard` | 0.17 MB | 1.49 MB |
-| `test.jsonl.zst` | 297 | 297 `v2base` (general) | 0.12 MB | 1.02 MB |
-| `hard_test.jsonl.zst` | 199 | 199 `hard` (unseen-family hard terms) | 0.09 MB | 0.82 MB |
-| `manifest.json` | — | exact `sha256`, per-category/lang/ASR counts, provenance | 8.2 KB | 8.2 KB |
+| Split file (`s3://murmur-ml/v3/dataset_v3/`) | Rows | Slice breakdown | Real-audio ASR | Zstd bytes | Uncompressed | `sha256_zst` |
+|---|---:|---|---:|---:|---:|---|
+| `train.jsonl.zst` | 3,855 | 2,986 `v2base` + 869 `hard` | 2,860 / 3,115 (91.8 %) | 1,254,902 | 14,198,565 | `983781f6cee9541dfa836e936b08d6b1d20aa0bdeab5bc03793133cc27fb0a15` |
+| `dev.jsonl.zst` | 417 | 300 `v2base` + 117 `hard` | 307 / 343 (89.5 %) | 163,591 | 1,518,769 | `7f469eb7689fe63fa86e782fc26cfd7a85dfb165d35591e2dc6c99f4f466adc7` |
+| `test.jsonl.zst` | 297 | 297 `v2base` (general) | 225 / 242 (93.0 %) | 118,248 | 1,032,837 | `91f2bb9bd360cadba8c566df4fc92aa60dd7185b1122bc5531a62a5b7464f0ef` |
+| `hard_test.jsonl.zst` | 199 | 199 `hard` (unseen-family hard terms) | 140 / 161 (87.0 %) | 90,051 | 834,567 | `8745f9747042bbfdefeeb2738f4d9a1df0dc66f51907c09256143944cb82c53d` |
+| `manifest.json` | — | exact `sha256`, per-category/lang/ASR/channel counts | — | 9,968 | 9,968 | `22319aacb4e46c99fab1d94e785d1b487b0633f4368d051aa6f9e1bea59a4088` |
 
 Pull and verify directly onto the GPU pod (or dev server staging dir) from Garage S3 without printing secrets:
 
