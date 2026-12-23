@@ -18,9 +18,9 @@ no open question: its two owner items were decided or done there.
 ## Models and ML
 
 1. **Where can the app download the fine-tuned cleanup models?** (WP-13) — **Answered in practice (v0.2.0, updated
-   in v0.2.4):** the catalog downloads the three fine-tunes (`murmur-cleanup-lfm3-1.7b`, `-qwen3.5-0.8b`, `-qwen3.5-2b`,
-   dataset v3.1, Q4_0) from the public Hugging Face repo `satoshiNakomoroReal/murmur-cleanup` at the pinned revision
-   `4dc1ff7212c709e52f24901e599538de9a3da7ad`, with sizes and sha256 in the catalog (`2026-12-14.1`). The two
+   in v0.2.4, back to the v2 weights in v0.2.6):** the catalog downloads the three fine-tunes (`murmur-cleanup-lfm3-1.7b`, `-qwen3.5-0.8b`, `-qwen3.5-2b`,
+   dataset v2, Q4_0) from the public Hugging Face repo `satoshiNakomoroReal/murmur-cleanup` at the pinned revision
+   `7c4391f5c5e5fe82dd321b21cb69fecd0b879883`, with sizes and sha256 in the catalog (`2026-12-23.1`). The two
    GitHub-only assets (sherpa NPU binaries, Silero VAD) still come from GitHub. Whether these models may be public at
    all is question 16, which is still open.
 2. **Do you want Whisper tiny/base on the NPU?** (WP-13) Sherpa has SM8750 binaries for them; the catalog lists

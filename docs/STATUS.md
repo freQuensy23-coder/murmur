@@ -23,7 +23,7 @@ of that build); the real microphone, the bubble by hand and the Fold7's hinge an
 | Releases | Signed `murmur-vX.Y.Z-release.apk` on GitHub Releases. Every push to `main` builds the next patch version after the unit tests pass; tags `v*` release too | `.github/workflows/ci.yml` (`release-apk`), `gh release list` |
 | NPU engines in the release APK | QNN runtime, Hexagon HTP skel, sherpa with QNN, llama.cpp ggml-hexagon, since v0.2.3; the licences were read (ADR-048, `THIRD_PARTY_NOTICES.md`) | `tools/e2e/check_apk_engines.sh --npu` in CI |
 | App update | Settings → Update checks GitHub Releases (latest) and installs the APK; Obtainium works on the same releases | `app/.../wiring/GitHubAppUpdater.kt` |
-| Cleanup models | Murmur Cleanup fine-tunes of Qwen3.5 2B (recommended pack), Qwen3.5 0.8B (light pack) and LFM3 1.7B, trained on dataset v3.1, Q4_0 GGUF, prompt `finetuned.v2`; public Hugging Face repo `satoshiNakomoroReal/murmur-cleanup`, pinned revision `4dc1ff72…` | catalog `2026-12-14.1` |
+| Cleanup models | Murmur Cleanup fine-tunes of Qwen3.5 2B (recommended pack), Qwen3.5 0.8B (light pack) and LFM3 1.7B, trained on dataset v2, Q4_0 GGUF, prompt `finetuned.v2`; public Hugging Face repo `satoshiNakomoroReal/murmur-cleanup`, pinned revision `7c4391f5…` (the v3.1 weights, revision `4dc1ff72…`, are no longer in the catalog: worse than v2 on real dictations) | catalog `2026-12-23.1` |
 | Speech | Parakeet TDT 0.6B v3 by default (NPU artifact for SM8750, CPU otherwise); GigaAM v3 RNN-T when Russian is the only language; 11 more ASR models in the hub | catalog `defaults` |
 | Screen reading | PP-OCRv6 tiny detector + PP-OCRv5 Cyrillic recogniser on the CPU; the NPU versions are hosted but off by default (question 19) | catalog |
 | Output filter | None. The deterministic step around the cleanup model (`guard.v3.0`) only skips the model on silence or hesitation sounds, strips chat control strings and falls back to the transcript when the answer is empty or hit the token cap (ADR-095) | `prompts/guard.py`, `GuardPyPort.kt`, goldens |
@@ -57,6 +57,8 @@ All in `docs/OWNER_QUESTIONS.md`.
 - Dataset v3.1 (4,768 rows, 74 % with real TTS → phone channel → ASR transcripts) and its ship gates:
   `docs/ml/TRAINING_RUNBOOK.md` section 6. The v3.1 phone-channel hardening code (`ml/data/harden_real_asr.py`) is in
   the repository and runs from a clean checkout (`ml/data/README.md`).
+- The v3.1 fine-tunes passed their synthetic gates but lost to v2 on 55 real dictations, so the catalog went back to v2
+  (catalog `2026-12-23.1`). A new model ships only if it beats the shipped one on real dictations.
 - Evaluations score the model output only (no "guarded" view, ADR-095).
 
 ## 6. References
