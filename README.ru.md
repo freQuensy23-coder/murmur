@@ -48,7 +48,7 @@
 | --- | --- | --- |
 | Речь | Parakeet TDT 0.6B v3 (Qualcomm NPU на Snapdragon 8 Elite, иначе CPU); GigaAM v3 RNN-T, если выбран только русский | Nemotron, Whisper, Qwen3-ASR, T-one |
 | Детектор речи | Silero VAD v5 | |
-| Автоправка | Murmur Cleanup (Qwen3.5 2B), дообучена на датасете v3.1, Q4_0 GGUF через llama.cpp | Murmur Cleanup Qwen3.5 0.8B и LFM3 1.7B, стоковые модели Qwen и LFM |
+| Автоправка | Murmur Cleanup (Qwen3.5 2B), дообучена на датасете v2, Q4_0 GGUF через llama.cpp | Murmur Cleanup Qwen3.5 0.8B и LFM3 1.7B, стоковые модели Qwen и LFM |
 | Чтение экрана | детектор PP-OCRv6 tiny и распознаватель PP-OCRv5 для кириллицы, CPU | версии для NPU, по умолчанию выключены |
 
 Полный список, источники и контрольные суммы есть в [каталоге моделей](core/catalog/src/main/resources/catalog/catalog.json).

@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "catalogVersion": "2026-12-14.1",
+ "catalogVersion": "2026-12-23.1",
  "generated": "2026-11-20 by core/catalog/tools/build_catalog.py (network-verified)",
  "defaults": {
   "asr": {
@@ -2864,12 +2864,12 @@
      "files": [
       {
        "name": "model.gguf",
-       "url": "https://huggingface.co/satoshiNakomoroReal/murmur-cleanup/resolve/4dc1ff7212c709e52f24901e599538de9a3da7ad/murmur-lfm3-1.7b-lfm3-r16-Q4_0.gguf",
+       "url": "https://huggingface.co/satoshiNakomoroReal/murmur-cleanup/resolve/7c4391f5c5e5fe82dd321b21cb69fecd0b879883/murmur-lfm3-1.7b-lfm3-r16-Q4_0.gguf",
        "bytes": 1049614912,
-       "sha256": "f91e97f653aac9c30172fac89d13e8c1258d6eaa2ebf35f44d40530e345dc1cc",
+       "sha256": "2d3ffe87ee0a50b2cb7ea1087d16f2a02bfd106841b8ec96047812134ade9d52",
        "source": "huggingface",
        "repo": "satoshiNakomoroReal/murmur-cleanup",
-       "revision": "4dc1ff7212c709e52f24901e599538de9a3da7ad",
+       "revision": "7c4391f5c5e5fe82dd321b21cb69fecd0b879883",
        "path": "murmur-lfm3-1.7b-lfm3-r16-Q4_0.gguf"
       }
      ],
@@ -2932,12 +2932,12 @@
      "files": [
       {
        "name": "model.gguf",
-       "url": "https://huggingface.co/satoshiNakomoroReal/murmur-cleanup/resolve/4dc1ff7212c709e52f24901e599538de9a3da7ad/murmur-qwen3.5-0.8b-q08-lora-Q4_0.gguf",
+       "url": "https://huggingface.co/satoshiNakomoroReal/murmur-cleanup/resolve/7c4391f5c5e5fe82dd321b21cb69fecd0b879883/murmur-qwen3.5-0.8b-q08-lora-Q4_0.gguf",
        "bytes": 501450368,
-       "sha256": "3723df8608aab872851f1409e5f33933c319212c35fd5854caba40f280416928",
+       "sha256": "eb5aab722d4b51ae36fb853e5aa1423fc5e891dace168a5c2f823a7efc6419b8",
        "source": "huggingface",
        "repo": "satoshiNakomoroReal/murmur-cleanup",
-       "revision": "4dc1ff7212c709e52f24901e599538de9a3da7ad",
+       "revision": "7c4391f5c5e5fe82dd321b21cb69fecd0b879883",
        "path": "murmur-qwen3.5-0.8b-q08-lora-Q4_0.gguf"
       }
      ],
@@ -3000,12 +3000,12 @@
      "files": [
       {
        "name": "model.gguf",
-       "url": "https://huggingface.co/satoshiNakomoroReal/murmur-cleanup/resolve/4dc1ff7212c709e52f24901e599538de9a3da7ad/murmur-qwen3.5-2b-q2-lora-Q4_0.gguf",
+       "url": "https://huggingface.co/satoshiNakomoroReal/murmur-cleanup/resolve/7c4391f5c5e5fe82dd321b21cb69fecd0b879883/murmur-qwen3.5-2b-q2-lora-Q4_0.gguf",
        "bytes": 1202484864,
-       "sha256": "40085daeff7e7f943bf4f78a92a6854f781baf7b350d4715a3212a4850ab77f6",
+       "sha256": "e688d485b11a8a9248a89b40505504362e2f40c996f2629625dbd38a3582b812",
        "source": "huggingface",
        "repo": "satoshiNakomoroReal/murmur-cleanup",
-       "revision": "4dc1ff7212c709e52f24901e599538de9a3da7ad",
+       "revision": "7c4391f5c5e5fe82dd321b21cb69fecd0b879883",
        "path": "murmur-qwen3.5-2b-q2-lora-Q4_0.gguf"
       }
      ],

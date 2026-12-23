@@ -48,7 +48,7 @@ Requires **Android 14 or newer**.
 | --- | --- | --- |
 | Speech | Parakeet TDT 0.6B v3 (Qualcomm NPU on Snapdragon 8 Elite, else CPU); GigaAM v3 RNN-T when Russian is the only language | Nemotron, Whisper, Qwen3-ASR, T-one |
 | Voice activity | Silero VAD v5 | |
-| Cleanup | Murmur Cleanup (Qwen3.5 2B), fine-tuned on dataset v3.1, Q4_0 GGUF via llama.cpp | Murmur Cleanup Qwen3.5 0.8B and LFM3 1.7B, stock Qwen and LFM models |
+| Cleanup | Murmur Cleanup (Qwen3.5 2B), fine-tuned on dataset v2, Q4_0 GGUF via llama.cpp | Murmur Cleanup Qwen3.5 0.8B and LFM3 1.7B, stock Qwen and LFM models |
 | Screen reading | PP-OCRv6 tiny detector + PP-OCRv5 Cyrillic recogniser, CPU | NPU versions, off by default |
 
 The full list, sources and checksums are in the [model catalog](core/catalog/src/main/resources/catalog/catalog.json).
